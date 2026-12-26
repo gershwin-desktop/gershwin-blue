@@ -48,6 +48,20 @@ static NSMutableArray *Volumes(void)
   return names;
 }
 
+/* The library disk's volume, known by its name also when it was in from the
+   start. */
+static NSData *LibraryVolume(void)
+{
+  for (NSData *name in Volumes())
+    {
+      if ([name length] >= 11 && memcmp([name bytes], "Infinite HD", 11) == 0)
+        {
+          return name;
+        }
+    }
+  return nil;
+}
+
 @implementation BlueLibrary
 {
   BlueMedia *media;
@@ -60,7 +74,14 @@ static NSMutableArray *Volumes(void)
   NSArray *shown;
   NSArray *before;
   NSTimer *arrival;
+  NSString *arriving;
   int waited;
+  NSButton *action;
+  /* The guest's name for each disk that has mounted, as MacRoman. */
+  NSMutableDictionary *names;
+  NSData *ejecting;
+  NSTimer *ejection;
+  int step;
 }
 
 - (instancetype) initWithMedia: (BlueMedia *)m
@@ -68,6 +89,7 @@ static NSMutableArray *Volumes(void)
   if ((self = [super init]))
     {
       media = m;
+      names = [NSMutableDictionary dictionary];
     }
   return self;
 }
@@ -111,6 +133,7 @@ static NSMutableArray *Volumes(void)
   [table setDataSource: (id)self];
   [table setTarget: self];
   [table setDoubleAction: @selector(insert:)];
+  [table setDelegate: (id)self];
   [scroll setDocumentView: table];
   [scroll setHasVerticalScroller: YES];
   [view addSubview: scroll];
@@ -121,12 +144,11 @@ static NSMutableArray *Volumes(void)
   [status setEditable: NO];
   [view addSubview: status];
 
-  NSButton *insert = [[NSButton alloc]
-    initWithFrame: NSMakeRect(400, 16, 100, 24)];
-  [insert setTitle: @"Insert"];
-  [insert setTarget: self];
-  [insert setAction: @selector(insert:)];
-  [view addSubview: insert];
+  action = [[NSButton alloc] initWithFrame: NSMakeRect(400, 16, 100, 24)];
+  [action setTitle: @"Insert"];
+  [action setTarget: self];
+  [action setAction: @selector(act:)];
+  [view addSubview: action];
   [window center];
 }
 
@@ -190,6 +212,7 @@ static NSMutableArray *Volumes(void)
     }
   shown = found;
   [table reloadData];
+  [self label];
 }
 
 - (NSInteger) numberOfRowsInTableView: (NSTableView *)view
@@ -203,10 +226,32 @@ static NSMutableArray *Volumes(void)
   return [[shown objectAtIndex: row] objectForKey: [column identifier]];
 }
 
+- (NSDictionary *) selected
+{
+  NSInteger row = [table selectedRow];
+
+  return row < 0 || row >= (NSInteger)[shown count]
+    ? nil : [shown objectAtIndex: row];
+}
+
+/* The button ejects a disk that is in a drive. */
+- (void) label
+{
+  NSDictionary *item = [self selected];
+
+  [action setTitle: item && [media driveHolding: item] ? @"Eject" : @"Insert"];
+}
+
+- (void) tableViewSelectionDidChange: (NSNotification *)notification
+{
+  [self label];
+}
+
 /* The guest's desktop, where a new disk's icon appears, is not on screen:
    open the disk's window when it has been mounted. */
-- (void) awaitVolume
+- (void) awaitVolume: (NSString *)title
 {
+  arriving = title;
   [arrival invalidate];
   before = Volumes();
   waited = 0;
@@ -224,7 +269,9 @@ static NSMutableArray *Volumes(void)
 
           [path appendBytes: ":" length: 2];
           blueEmu->Open([path bytes]);
+          [names setObject: name forKey: arriving];
           [timer invalidate];
+          [self label];
           return;
         }
     }
@@ -237,18 +284,115 @@ static NSMutableArray *Volumes(void)
 
 - (void) insert: (id)sender
 {
-  NSInteger row = [table selectedRow];
+  NSDictionary *item = [self selected];
 
-  if (row < 0 || row >= (NSInteger)[shown count])
+  if (item == nil || [media driveHolding: item] != nil)
     {
       return;
     }
-  NSDictionary *item = [shown objectAtIndex: row];
-  [self awaitVolume];
+  [self awaitVolume: [item objectForKey: @"title"]];
   NSString *error = [media insert: item];
 
+  if (error != nil)
+    {
+      [arrival invalidate];
+    }
   [status setStringValue: error ?: [NSString stringWithFormat:
     @"Inserted %@.", [item objectForKey: @"title"]]];
+  [self label];
+}
+
+/* The first window that is not a palette. */
+static BOOL FrontWindowIs(NSData *title)
+{
+  BlueEmuWindow windows[64];
+  int n = blueEmu->Windows(windows, 64);
+
+  for (int i = 0; i < n; i++)
+    {
+      if (!windows[i].floating)
+        {
+          return windows[i].hilited && strlen(windows[i].title) == [title length]
+            && memcmp(windows[i].title, [title bytes], [title length]) == 0;
+        }
+    }
+  return NO;
+}
+
+static void CommandKey(int code)
+{
+  blueEmu->Key(0x37, 1);
+  blueEmu->Key(code, 1);
+  blueEmu->Key(code, 0);
+  blueEmu->Key(0x37, 0);
+}
+
+/* Has the Finder put the disk away, so that the guest writes out what it
+   holds first.  Its icon is on the desktop, which is not on screen: open the
+   disk's window, go up from it, which selects the icon, and Put Away.  No key
+   is sent until that window is the front one. */
+- (void) eject: (NSData *)name drive: (NSString *)drive
+{
+  NSMutableData *path = [name mutableCopy];
+
+  if (name == nil || ![Volumes() containsObject: name])
+    {
+      /* Nothing is mounted, so nothing is lost. */
+      [[NSFileManager defaultManager] removeItemAtPath: drive error: NULL];
+      [status setStringValue: @"Ejected."];
+      [self label];
+      return;
+    }
+  [path appendBytes: ":" length: 2];
+  blueEmu->Open([path bytes]);
+  ejecting = name;
+  step = waited = 0;
+  [status setStringValue: @"Ejecting..."];
+  [ejection invalidate];
+  ejection = [NSTimer scheduledTimerWithTimeInterval: 0.5 target: self
+    selector: @selector(ejectStep:) userInfo: nil repeats: YES];
+}
+
+- (void) ejectStep: (NSTimer *)timer
+{
+  if (step == 0 && FrontWindowIs(ejecting))
+    {
+      CommandKey(0x3e);              /* Up arrow */
+      step = 1;
+    }
+  else if (step == 1)
+    {
+      CommandKey(0x10);              /* Y */
+      step = 2;
+    }
+  else if (step == 2 && ![Volumes() containsObject: ejecting])
+    {
+      [timer invalidate];
+      [status setStringValue: @"Ejected."];
+      [self label];
+      return;
+    }
+  if (++waited > 20)
+    {
+      [timer invalidate];
+      [status setStringValue:
+        @"It could not be ejected. Something on it may still be open."];
+    }
+}
+
+- (void) act: (id)sender
+{
+  NSDictionary *item = [self selected];
+  NSString *drive = item ? [media driveHolding: item] : nil;
+
+  if (drive == nil)
+    {
+      [self insert: sender];
+      return;
+    }
+  [arrival invalidate];
+  [self eject: [names objectForKey: [item objectForKey: @"title"]]
+        drive: drive];
 }
 
 - (void) fetched: (NSString *)error
@@ -256,19 +400,27 @@ static NSMutableArray *Volumes(void)
   [status setStringValue: error ?: @"Inserted Infinite HD."];
   if (error == nil)
     {
-      [self awaitVolume];
+      [self awaitVolume: @"Infinite HD"];
     }
 }
 
 - (void) hd: (id)sender
 {
   BOOL on = [hd state] == NSOnState;
+  NSString *drive = [media driveHolding: nil];
 
   [[NSUserDefaults standardUserDefaults] setBool: on
                                           forKey: BlueInfiniteHDDefault];
   if (!on)
     {
-      [status setStringValue: @"Infinite HD stays until the next start."];
+      if (drive != nil)
+        {
+          [self eject: LibraryVolume() drive: drive];
+        }
+      return;
+    }
+  if (drive != nil)
+    {
       return;
     }
   [status setStringValue: @"Fetching Infinite HD..."];

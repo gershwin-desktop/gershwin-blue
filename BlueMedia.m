@@ -278,6 +278,15 @@ static NSString *MainScript(NSString **base)
   BOOL mfs;
 }
 
+@synthesize infiniteHD;
+
+/* What its files are called, so that two library disks do not mix. */
+- (NSString *) libraryName
+{
+  return [infiniteHD stringByReplacingOccurrencesOfString: @" "
+                                               withString: @""];
+}
+
 - (NSString *) path: (NSString *)name
 {
   return [folder stringByAppendingPathComponent: name];
@@ -285,9 +294,10 @@ static NSString *MainScript(NSString **base)
 
 - (instancetype) initWithFolder: (NSString *)backend readsMFS: (BOOL)reads
 {
-  mfs = reads;
   if ((self = [super init]))
     {
+      mfs = reads;
+      infiniteHD = @"Infinite HD";
       folder = [backend stringByAppendingPathComponent: @"media"];
       [[NSFileManager defaultManager]
         createDirectoryAtPath: [self path: @"cache"]
@@ -312,6 +322,38 @@ static NSString *MainScript(NSString **base)
   return drives;
 }
 
+/* The drive whose disk keeps its pieces in "cache", which names it. */
+- (NSString *) driveCaching: (NSString *)cache
+{
+  NSString *line = [NSString stringWithFormat: @"cache %@\n",
+    [self path: [@"cache" stringByAppendingPathComponent: cache]]];
+
+  for (NSString *drive in [self drives])
+    {
+      NSString *in = [NSString stringWithContentsOfFile: drive
+        encoding: NSUTF8StringEncoding error: NULL];
+
+      if (in != nil && [in rangeOfString: line].location != NSNotFound)
+        {
+          return drive;
+        }
+    }
+  return nil;
+}
+
+static NSString *CacheName(NSDictionary *item)
+{
+  return [NSString stringWithFormat: @"%@-%@",
+    [[item objectForKey: @"title"]
+      stringByReplacingOccurrencesOfString: @"/" withString: @"-"],
+    [item objectForKey: @"size"]];
+}
+
+- (NSString *) driveHolding: (NSDictionary *)item
+{
+  return [self driveCaching: item ? CacheName(item) : [self libraryName]];
+}
+
 /* Writing a drive's file is what inserts a disk. */
 - (NSString *) fill: (NSDictionary *)keys
 {
@@ -324,21 +366,15 @@ static NSString *MainScript(NSString **base)
     }
   for (NSString *drive in [self drives])
     {
-      NSString *in = [NSString stringWithContentsOfFile: drive
-        encoding: NSUTF8StringEncoding error: NULL];
-
-      if ([in isEqualToString: text])
-        {
-          return nil;
-        }
-      if (in == nil && empty == nil)
+      if (![[NSFileManager defaultManager] fileExistsAtPath: drive])
         {
           empty = drive;
+          break;
         }
     }
   if (empty == nil)
     {
-      return @"Every drive has a disk in it. Drag one to the Trash first.";
+      return @"Every drive has a disk in it. Eject one first.";
     }
   if (![text writeToFile: empty atomically: YES
                 encoding: NSUTF8StringEncoding error: NULL])
@@ -353,9 +389,7 @@ static NSString *MainScript(NSString **base)
   NSString *url = [item objectForKey: @"url"];
   NSString *size = [item objectForKey: @"size"];
   BOOL hosted = [url hasPrefix: @"r2://"];
-  NSString *cache = [NSString stringWithFormat: @"%@-%@",
-    [[item objectForKey: @"title"]
-      stringByReplacingOccurrencesOfString: @"/" withString: @"-"], size];
+  NSString *cache = CacheName(item);
   NSMutableDictionary *keys = [NSMutableDictionary dictionaryWithDictionary: @{
     @"kind": hosted ? @"pieces" : @"ranges", @"size": size,
     @"chunksize": @"131072",
@@ -370,6 +404,10 @@ static NSString *MainScript(NSString **base)
 
       url = [NSString stringWithFormat: @"%@/CD-ROM/%@", Site,
               [spec base64EncodedStringWithOptions: 0]];
+    }
+  if ([self driveHolding: item] != nil)
+    {
+      return @"That disk is already in a drive.";
     }
   [keys setObject: url forKey: @"url"];
   for (NSString *k in @[ @"sector", @"offset", @"length" ])
@@ -418,15 +456,20 @@ static NSString *MainScript(NSString **base)
 - (NSString *) readInfiniteHD
 {
   NSFileManager *files = [NSFileManager defaultManager];
-  NSString *manifest = [self path: @"InfiniteHD.chunks"];
-  NSString *sizeFile = [self path: @"InfiniteHD.size"];
-  NSString *cache = [self path: @"cache/InfiniteHD"];
+  NSString *name = [self libraryName];
+  NSString *manifest = [self path:
+    [name stringByAppendingPathExtension: @"chunks"]];
+  NSString *sizeFile = [self path:
+    [name stringByAppendingPathExtension: @"size"]];
+  NSString *cache = [self path:
+    [@"cache" stringByAppendingPathComponent: name]];
   NSString *old = [NSString stringWithContentsOfFile: manifest
     encoding: NSUTF8StringEncoding error: NULL];
   NSString *base = nil;
   NSString *script = MainScript(&base);
   NSString *module = script
-    ? Match(script, @"Infinite HD\\.dsk-[A-Za-z0-9_-]+\\.js") : nil;
+    ? Match(script, [infiniteHD stringByAppendingString:
+        @"\\.dsk-[A-Za-z0-9_-]+\\.js"]) : nil;
   NSString *text = module
     ? FetchText([NSString stringWithFormat: @"%@/%@", base,
         [module stringByReplacingOccurrencesOfString: @" " withString: @"%20"]])
@@ -462,7 +505,8 @@ static NSString *MainScript(NSString **base)
     encoding: NSUTF8StringEncoding error: NULL];
   if (size == nil || ![files fileExistsAtPath: manifest])
     {
-      return @"Infinite HD could not be fetched from Infinite Mac.";
+      return [NSString stringWithFormat:
+        @"%@ could not be fetched from Infinite Mac.", infiniteHD];
     }
   return nil;
 }
@@ -473,14 +517,21 @@ static NSString *MainScript(NSString **base)
     {
       return error;
     }
+  if ([self driveHolding: nil] != nil)
+    {
+      return nil;
+    }
   return [self fill: @{
     @"kind": @"chunks", @"url": [Site stringByAppendingString: @"/Disk"],
     @"size": [NSString stringWithContentsOfFile:
-               [self path: @"InfiniteHD.size"]
+               [self path: [[self libraryName]
+                            stringByAppendingPathExtension: @"size"]]
                encoding: NSUTF8StringEncoding error: NULL],
     @"chunksize": @"262144", @"writable": @"1",
-    @"manifest": [self path: @"InfiniteHD.chunks"],
-    @"cache": [self path: @"cache/InfiniteHD"] }];
+    @"manifest": [self path: [[self libraryName]
+                   stringByAppendingPathExtension: @"chunks"]],
+    @"cache": [self path: [@"cache" stringByAppendingPathComponent:
+                                      [self libraryName]]] }];
 }
 
 - (NSString *) insertInfiniteHDNow
@@ -549,6 +600,12 @@ static NSString *MainScript(NSString **base)
 
 - (void) insertInfiniteHD: (void (^)(NSString *))done
 {
+  /* Its cache must not be renewed under the guest's feet. */
+  if ([self driveHolding: nil] != nil)
+    {
+      done(nil);
+      return;
+    }
   [NSThread detachNewThreadSelector: @selector(hdThread:) toTarget: self
                          withObject: [done copy]];
 }

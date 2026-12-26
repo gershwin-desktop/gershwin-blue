@@ -16,6 +16,9 @@
 extern NSString * const BlueInfiniteHDDefault;
 
 @interface BlueMedia : NSObject
+/* The software library disk's name at the site, without ".dsk": "Infinite HD"
+   unless a backend's systems need another, set before it is inserted. */
+@property (copy) NSString *infiniteHD;
 /* "folder" is the backend's, "reads" whether its systems know 400K floppies'
    file system.  Every drive starts empty. */
 - (instancetype) initWithFolder: (NSString *)folder readsMFS: (BOOL)reads;
@@ -25,8 +28,11 @@ extern NSString * const BlueInfiniteHDDefault;
    "category", from the copy on this computer if it is less than a day old.
    Calls back on the main thread; nil and why when it could not. */
 - (void) catalog: (void (^)(NSArray *items, NSString *error))done;
-/* Puts one of those into an empty drive. */
+/* Puts one of those into an empty drive; nil, or why it could not. */
 - (NSString *) insert: (NSDictionary *)item;
+/* The drive's file that one of those, or with nil the software library disk,
+   is in; nil when it is in none. */
+- (NSString *) driveHolding: (NSDictionary *)item;
 
 /* Puts the software library disk into a drive, unless it is in one already.
    Calls back on the main thread; nil, or why it could not. */
