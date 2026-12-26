@@ -20,11 +20,12 @@
 #include <iterator>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "windows.h"
 
 /* Low memory. */
-enum { WindowList = 0x09d6, MBarHeight = 0x0baa, MBSaveLoc = 0x0b5c };
+enum { CurApName = 0x0910, WindowList = 0x09d6, MBarHeight = 0x0baa, MBSaveLoc = 0x0b5c };
 /* A window record. */
 enum { Visible = 0x6e, Hilited = 0x6f, StrucRgn = 0x72, ContRgn = 0x76,
        Title = 0x86, Next = 0x90 };
@@ -138,18 +139,105 @@ static bool read_window(uint32_t record, GuestWindow &w)
   return true;
 }
 
-static void read_list(std::vector<GuestWindow> &out)
+/*
+ * Under MultiFinder each program has its own list, and WindowList holds that
+ * of whichever program is running just now: the one in front, or one behind
+ * it given time, as the Finder is several times a second.  So the last list
+ * seen of each program is kept, the program in front first: the one that had
+ * a highlighted window last.
+ */
+struct Layer
 {
-  uint32_t record = pointer(WindowList);
+  std::string program;
+  std::vector<uint32_t> records;
+};
+static std::vector<Layer> layers;
 
+/* Takes in the list of the running program and returns its name. */
+static std::string read_current(void)
+{
+  uint8_t name[32] = { 0 };
+  Layer now;
+  bool front = false;
+
+  BlueGuestRead(CurApName, name, sizeof(name) - 1);
+  now.program.assign((const char *)name + 1, std::min<int>(name[0], sizeof(name) - 2));
+
+  uint32_t record = pointer(WindowList);
   for (int i = 0; record != 0 && i < MaxWindows; i++)
     {
-      GuestWindow w;
-
-      if (peek(record + Visible, 1) != 0 && read_window(record, w))
-        out.push_back(w);
+      if (peek(record + Visible, 1) != 0)
+        {
+          now.records.push_back(record);
+          front = front || peek(record + Hilited, 1) != 0;
+        }
       record = pointer(record + Next);
     }
+
+  size_t at;
+  for (at = 0; at < layers.size() && layers[at].program != now.program; at++)
+    ;
+  if (at < layers.size())
+    layers.erase(layers.begin() + at);
+  if (front)
+    at = 0;
+  if (at > layers.size())
+    at = layers.size();
+  layers.insert(layers.begin() + at, now);
+  return now.program;
+}
+
+/* The windows of all programs, front to back.  behind, if given, marks those
+   of programs that are not running just now. */
+static void read_list(std::vector<GuestWindow> &out, std::vector<bool> *behind = 0)
+{
+  const std::string current = read_current();
+
+  for (size_t l = 0; l < layers.size(); l++)
+    for (size_t i = 0; i < layers[l].records.size(); i++)
+      {
+        const uint32_t record = layers[l].records[i];
+        GuestWindow w;
+
+        if (peek(record + Visible, 1) == 0 || !read_window(record, w))
+          continue;
+        if (l > 0)
+          w.hilited = false;
+        out.push_back(w);
+        if (behind)
+          behind->push_back(layers[l].program != current);
+      }
+}
+
+/*
+ * A program that quits leaves its records behind in freed memory.  Its
+ * windows are erased from the screen, though: whether what is uncovered of
+ * the window's top and left edges is still the black outline.
+ */
+static bool outlined(const Rect16 &r, const uint32_t *screen, int width, int height,
+                     const std::vector<uint8_t> &covered)
+{
+  int seen = 0, black = 0;
+  auto look = [&](int x, int y) {
+    if (x < 0 || y < 0 || x >= width || y >= height || covered[(size_t)y * width + x])
+      return;
+    seen++;
+    black += (screen[(size_t)y * width + x] & 0x00ffffff) == 0;
+  };
+
+  /* Clear of the corners, which desk accessories round off. */
+  for (int x = r.left + 8; x < r.right - 8; x++)
+    look(x, r.top);
+  for (int y = r.top + 8; y < r.bottom - 8; y++)
+    look(r.left, y);
+  return black * 10 >= seen * 8;
+}
+
+static void forget(uint32_t record)
+{
+  for (size_t l = 0; l < layers.size(); l++)
+    layers[l].records.erase(std::remove(layers[l].records.begin(), layers[l].records.end(), record),
+                            layers[l].records.end());
 }
 
 /* The open menus, which the guest draws over its windows: the Menu Manager's
@@ -226,12 +314,13 @@ void BlueWindowsRead(const uint32_t *screen, int width, int height,
                      std::vector<BlueWindowPicture> &out)
 {
   std::vector<GuestWindow> windows;
+  std::vector<bool> behind;
   std::vector<Rect16> menus;
   std::vector<uint8_t> covered((size_t)width * height, 0);
   std::map<uint32_t, Kept> next;
   const int bar = (int16_t)peek(MBarHeight, 2);
 
-  read_list(windows);
+  read_list(windows, &behind);
   read_menus(menus);
   for (size_t i = 0; i < menus.size(); i++)
     for (int y = std::max(menus[i].top - 1, 0); y < std::min(menus[i].bottom + 2, height); y++)
@@ -249,6 +338,11 @@ void BlueWindowsRead(const uint32_t *screen, int width, int height,
       if (w <= 0 || h <= 0 || next.count(g.address)
           || (w >= width && h >= height - std::max(bar, 0)))
         continue;
+      if (behind[i] && !outlined(g.bounds, screen, width, height, covered))
+        {
+          forget(g.address);
+          continue;
+        }
 
       Kept k;
       k.w = g.bounds.right - g.bounds.left;
