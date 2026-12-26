@@ -1,0 +1,221 @@
+/*
+ * Copyright (c) 2026 Simon Peter
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+/* The backend that emulates a Power Macintosh G3 with DingusPPC.  Blue shows
+   its screen as a whole. */
+
+#import "BlueBackend.h"
+
+#include <string.h>
+
+/* Where Infinite Mac keeps them, pinned to what Blue was tried with. */
+#define DATA @"https://raw.githubusercontent.com/mihaip/infinite-mac/" \
+  @"176bc6cf402a937a32606e3d37883fcfe68fde34/src/Data/"
+#define DISKS @"https://github.com/mihaip/infinite-mac/releases/download/" \
+  @"mac-os-disk-images-2025-11-30/"
+
+/* Mac key codes. */
+enum { ReturnKey = 36, PowerKey = 127 };
+
+/* The systems on offer, the default first. */
+static const struct { const char *name, *sha256; int size; } Systems[] = {
+  { "Mac OS 9.2.2",
+    "61df993c663a6bb81d4df3bedbc8ebc1b2479740cdcdc9abb176ed108a60c90a", 146126856 },
+  { "Mac OS 9.1",
+    "f82ef043f47b64cb528f579d0637d33a260d361ba84104d32053fc5c898cd8b3", 109622362 },
+  { "Mac OS 8.6",
+    "2653032f568653bbdee0db030af66bb0ae31da697493b980bbfa1efc13b02763", 60231352 },
+};
+
+/* The monitors DingusPPC can pretend to have, largest first. */
+static const struct { int width, height; const char *name; } Monitors[] = {
+  { 1152, 870, "MacColor21in" }, { 1024, 768, "Multiscan17in" },
+  { 832, 624, "Multiscan15in" }, { 640, 480, "HiRes12-14in" },
+};
+
+@interface DingusPPCBackend : NSObject <BlueBackend>
+@end
+
+@implementation DingusPPCBackend
+{
+  const BlueEmuAPI *emu;
+  int chosen;
+}
+
+- (instancetype) init
+{
+  if ((self = [super init]))
+    {
+      emu = BlueEmuGetAPI();
+    }
+  return self;
+}
+
+- (NSString *) name
+{
+  return @"DingusPPC";
+}
+
+- (const BlueEmuAPI *) emulator
+{
+  return emu;
+}
+
+- (BOOL) showsWholeScreen
+{
+  return YES;
+}
+
+- (NSArray *) systems
+{
+  NSMutableArray *names = [NSMutableArray array];
+
+  for (unsigned i = 0; i < sizeof(Systems) / sizeof(Systems[0]); i++)
+    {
+      [names addObject: @(Systems[i].name)];
+    }
+  return names;
+}
+
+- (void) useSystem: (NSString *)system
+{
+  NSUInteger i = [[self systems] indexOfObject: system];
+
+  chosen = i == NSNotFound ? 0 : (int)i;
+}
+
+/* The disk of the chosen system, in the backend's folder. */
+- (NSString *) disk
+{
+  return [@(Systems[chosen].name) stringByAppendingString: @".dsk"];
+}
+
+- (NSArray *) downloads
+{
+  NSString *member = [NSString stringWithFormat: @"%s HD.dsk",
+                                                 Systems[chosen].name];
+  NSString *url = [DISKS stringByAppendingFormat: @"%@.zip",
+    [member stringByReplacingOccurrencesOfString: @" " withString: @"."]];
+
+  return @[
+    @{ @"file": @"Mac OS ROM", @"what": @"Power Mac G3 ROM",
+       @"url": DATA @"Power-Macintosh-G3.rom",
+       @"sha256":
+         @"6e389f7f2621d0a8e0302a68946cb49eef4fe17a650a0b5da1c0314e53b5c55c",
+       @"size": @4194304 },
+    @{ @"file": @"Disk Driver.hda", @"what": @"disk driver",
+       @"url": DATA @"Device%20Image%20Header%20%28All%20Drivers%29.hda",
+       @"sha256":
+         @"6f0e41c1f9694d25a9620e8d150c267bb07dca2ce06e85d51e3e3d53eab7b17b",
+       @"size": @933888 },
+    @{ @"file": [self disk], @"what": @(Systems[chosen].name), @"url": url,
+       @"sha256": @(Systems[chosen].sha256),
+       @"size": @(Systems[chosen].size), @"member": member } ];
+}
+
+- (NSString *) downloadQuestion
+{
+  return [NSString stringWithFormat: @"It needs a Power Mac G3 ROM and a "
+    @"%s disk, which are not on this computer. Blue can download them from "
+    @"Infinite Mac (about %d MB).", Systems[chosen].name,
+    Systems[chosen].size / 1000000 + 5];
+}
+
+- (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
+                      drives: (NSArray *)drives screen: (NSSize)screen
+{
+  NSString *vm = [folder stringByAppendingPathComponent: @"vm"];
+  unsigned m = 0, last = sizeof(Monitors) / sizeof(Monitors[0]) - 1;
+
+  /* This emulator has no shared folder and takes no removable drives. */
+  (void)shared;
+  (void)drives;
+  [[NSFileManager defaultManager] createDirectoryAtPath: vm
+    withIntermediateDirectories: YES attributes: nil error: NULL];
+  while (m < last && (Monitors[m].width > screen.width
+                      || Monitors[m].height > screen.height))
+    {
+      m++;
+    }
+  NSString *prefs = [NSString stringWithFormat:
+    @"folder %@\nbootrom %@\nheader %@\nhdd_img %@\nmachine pmg3dt\n"
+    @"rambank1_size 256\ngfxmem_size 6\nmon_id %s\n",
+    vm, [folder stringByAppendingPathComponent: @"Mac OS ROM"],
+    [folder stringByAppendingPathComponent: @"Disk Driver.hda"],
+    [folder stringByAppendingPathComponent: [self disk]], Monitors[m].name];
+  if (![prefs writeToFile: [vm stringByAppendingPathComponent: @"prefs"]
+               atomically: YES encoding: NSUTF8StringEncoding error: NULL])
+    {
+      return @"Blue could not write the emulator's settings.";
+    }
+  if (!emu->Start([vm fileSystemRepresentation]))
+    {
+      return @"The emulator could not be started.";
+    }
+  return nil;
+}
+
+/* The screen stays black while the machine tests itself; it is worth showing
+   once something is on it. */
+- (BOOL) booted
+{
+  BOOL shows = NO;
+  int width, height;
+
+  emu->Lock();
+  const uint32_t *screen = emu->Screen(&width, &height);
+  for (int i = 0; screen != NULL && i < width * height && !shows; i += 97)
+    {
+      shows = (screen[i] & 0xffffff) != 0;
+    }
+  emu->Unlock();
+  return shows;
+}
+
+/* Mac OS has got as far as the Finder, which hears the power key. */
+- (BOOL) listening
+{
+  /* CurApName, a Pascal string, names whatever has the processor at the
+     moment, so it is looked at for a while. */
+  for (int i = 0; i < 100; i++)
+    {
+      char name[8] = { 0 };
+
+      if (emu->Peek(0x910, name, sizeof(name))
+          && memcmp(name, "\006Finder", 7) == 0)
+        {
+          return YES;
+        }
+      [NSThread sleepForTimeInterval: 0.02];
+    }
+  return NO;
+}
+
+- (void) tap: (int)key
+{
+  emu->Key(key, 1);
+  [NSThread sleepForTimeInterval: 0.2];
+  emu->Key(key, 0);
+}
+
+- (void) shutDown
+{
+  if (!emu->Running() || ![self listening])
+    {
+      return;
+    }
+  emu->SetPaused(0);
+  /* The power key brings up the shut down dialog. */
+  [self tap: PowerKey];
+  [NSThread sleepForTimeInterval: 3.0];
+  [self tap: ReturnKey];
+  for (int i = 0; i < 600 && emu->Running(); i++)
+    {
+      [NSThread sleepForTimeInterval: 0.1];
+    }
+  NSLog(@"Blue: the guest %@", emu->Running() ? @"did not shut down" : @"has shut down");
+}
+@end

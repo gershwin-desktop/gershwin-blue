@@ -28,6 +28,7 @@ build both, make that line `BACKENDS ?= SheepRazor BasiliskII`.
 | SheepRazor | PowerPC | [SheepRazor](https://github.com/ibraud/SheepRazor) |
 | BasiliskII | 68k | [Basilisk II](https://github.com/kanjitalk755/macemu) |
 | MiniVMac | 68000, System 6 | [Mini vMac](https://github.com/mihaip/minivmac) |
+| DingusPPC | PowerPC, a whole G3 computer | [DingusPPC](https://github.com/dingusdev/dingusppc) |
 
 SheepRazor starts 9.0.4, 9.0, 8.6, 8.5 or 7.5.3, chosen in Preferences and
 used from the next start. Each is downloaded when first chosen and has a disk
@@ -102,6 +103,13 @@ and for Mini vMac, the same way in `Backends/MiniVMac/minivmac`. Mini vMac is
 configured by its own tool when it is built, and Blue's glue in `Emulator/`
 takes the place of its window and event code.
 
+DingusPPC needs no patches: Blue's files replace its display, input, sound and
+disk file sources, and everything else is built as it is:
+
+    git -C Backends/DingusPPC/dingusppc fetch
+    git -C Backends/DingusPPC/dingusppc checkout <new version>
+    make
+
 If a patch no longer applies, the build names it. Apply the older patches to a
 scratch copy, redo that one change there, and save it again with
 `git format-patch`. Keep patches small and inside `#ifdef BLUE_LIBRARY`.
@@ -120,6 +128,15 @@ scratch copy, redo that one change there, and save it again with
 - A program without a file name extension cannot yet be opened from Workspace
   with a double click.
 
+## The DingusPPC backend
+
+It emulates the hardware of a G3 desktop computer and starts 9.2.2, 9.1 or 8.6,
+as chosen in Preferences. The guest's screen is one window with its own menus.
+Separate windows, menus in Gershwin's menu bar, the shared folder, drag and
+drop, opening files, the clipboard, networking, and disks and CDs from the
+library are not available with it. It uses a processor core all the time it is
+not suspended.
+
 ## License
 
 GNU General Public License, version 2 or later, as SheepRazor's. See
@@ -137,3 +154,10 @@ The MiniVMac backend builds Mini vMac, by Paul C. Pratt and others, into Blue.
 Mini vMac is under version 2 of the GNU General Public License only, as is
 `Emulator/glue.c`, which follows it. A Blue built with this backend can
 therefore only be passed on under version 2.
+
+The DingusPPC backend builds DingusPPC into Blue. DingusPPC is by the
+DingusPPC Development Team and is under the GNU General Public License,
+version 3 or later, and so are Blue's files in `Backends/DingusPPC/Emulator/`.
+A Blue built with this backend can only be distributed under version 3 or
+later, so a Blue with both the DingusPPC and the MiniVMac backend cannot be
+passed on.

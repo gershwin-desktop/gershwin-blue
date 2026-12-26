@@ -7,3 +7,6 @@
 [submodule "Backends/MiniVMac/minivmac"]
 	path = Backends/MiniVMac/minivmac
 	url = https://github.com/mihaip/minivmac
+[submodule "Backends/DingusPPC/dingusppc"]
+	path = Backends/DingusPPC/dingusppc
+	url = https://github.com/dingusdev/dingusppc
