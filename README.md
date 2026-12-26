@@ -65,8 +65,9 @@ third-party web archive. Neither is part of this repository.
   environment's desktop is `~/Desktop`; its Trash is its own. Programs in the
   environment can change or delete anything you can in those places. To share
   one folder only: `defaults write Blue BlueSharedFolder /some/folder`. This
-  is so with SheepRazor and BasiliskII; other backends are never given all of
-  "/", and get `~/Shared` in its place.
+  is so with SheepRazor, BasiliskII and Executor2000 (which has no desktop on
+  the volume); other backends are never given all of "/", and get `~/Shared`
+  in its place.
 - Opening a file with Blue, or dropping it on one of its windows, opens it
   there. What the environment cannot reach is copied to `~/Shared` first.
 - The text clipboard is shared, sound plays through ALSA, and the environment
