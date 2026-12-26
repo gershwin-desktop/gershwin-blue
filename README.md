@@ -27,10 +27,18 @@ build both, make that line `BACKENDS ?= SheepRazor BasiliskII`.
 | --- | --- | --- |
 | SheepRazor | PowerPC | [SheepRazor](https://github.com/ibraud/SheepRazor) |
 | BasiliskII | 68k | [Basilisk II](https://github.com/kanjitalk755/macemu) |
+| MiniVMac | 68000, System 6 | [Mini vMac](https://github.com/mihaip/minivmac) |
 
 SheepRazor starts 9.0.4, 9.0, 8.6, 8.5 or 7.5.3, chosen in Preferences and
 used from the next start. Each is downloaded when first chosen and has a disk
 of its own.
+
+MiniVMac starts System 6 in black and white, the oldest the environment goes.
+Its windows and menus are separate as with the others, but it has no shared
+folder, so no opening of files from outside, no network, and the clipboard
+goes one way, out of the environment. The desktop and its icons are in **Show
+Blue Environment** in Preferences: a new disk's window is not opened by
+itself, so open it there.
 
 With more than one built in, Preferences chooses between them, and the choice
 is used from the next start. One backend runs at a time, and each keeps its
@@ -90,6 +98,10 @@ and for Basilisk II, with it in the `BACKENDS` line:
     git -C Backends/BasiliskII/macemu checkout <new version>
     make
 
+and for Mini vMac, the same way in `Backends/MiniVMac/minivmac`. Mini vMac is
+configured by its own tool when it is built, and Blue's glue in `Emulator/`
+takes the place of its window and event code.
+
 If a patch no longer applies, the build names it. Apply the older patches to a
 scratch copy, redo that one change there, and save it again with
 `git format-patch`. Keep patches small and inside `#ifdef BLUE_LIBRARY`.
@@ -98,6 +110,8 @@ scratch copy, redo that one change there, and save it again with
 
 - Quitting does not shut the environment down cleanly while one of its
   programs shows a dialog, and the next start then checks the disk.
+- With the MiniVMac backend, typing much faster than a person does can lose
+  keys, and Restart and Shut Down are told apart only a few seconds later.
 - With the BasiliskII backend, its System 7.5 does not use the network until
   set up: in the MacTCP control panel choose Ethernet, under More give the name
   server `10.0.2.3` for the domain `.`, and restart it.
@@ -118,3 +132,8 @@ its own notice.
 
 The BasiliskII backend builds Basilisk II into Blue. Basilisk II is by
 Christian Bauer and others, as listed in its submodule.
+
+The MiniVMac backend builds Mini vMac, by Paul C. Pratt and others, into Blue.
+Mini vMac is under version 2 of the GNU General Public License only, as is
+`Emulator/glue.c`, which follows it. A Blue built with this backend can
+therefore only be passed on under version 2.

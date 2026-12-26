@@ -1,0 +1,20 @@
+Subject: [PATCH] Allow the screen size to be chosen at start
+
+Blue defines vMacScreenWidth and vMacScreenHeight as variables, which a
+static initializer cannot use.  The first change to the screen sets these.
+
+diff --git a/src/COMOSGLU.h b/src/COMOSGLU.h
+index ecd3583..6905b90 100644
+--- a/src/COMOSGLU.h
++++ b/src/COMOSGLU.h
+@@ -646,8 +646,8 @@ LOCALPROC ScreenChangedAll(void)
+ }
+ 
+ #if EnableAutoSlow
+-LOCALVAR si4b ScreenChangedQuietTop = vMacScreenHeight;
+-LOCALVAR si4b ScreenChangedQuietLeft = vMacScreenWidth;
++LOCALVAR si4b ScreenChangedQuietTop;
++LOCALVAR si4b ScreenChangedQuietLeft;
+ LOCALVAR si4b ScreenChangedQuietBottom = 0;
+ LOCALVAR si4b ScreenChangedQuietRight = 0;
+ #endif

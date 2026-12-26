@@ -4,3 +4,6 @@
 [submodule "Backends/BasiliskII/macemu"]
 	path = Backends/BasiliskII/macemu
 	url = https://github.com/kanjitalk755/macemu
+[submodule "Backends/MiniVMac/minivmac"]
+	path = Backends/MiniVMac/minivmac
+	url = https://github.com/mihaip/minivmac
