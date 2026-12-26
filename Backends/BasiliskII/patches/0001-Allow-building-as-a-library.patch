@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: probonopd <probonopd@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 14:29:51 +0000
+Subject: [PATCH 1/4] Allow building as a library
+
+---
+ BasiliskII/src/Unix/Makefile.in   |  5 +++++
+ BasiliskII/src/Unix/main_unix.cpp | 17 ++++++++++++++++-
+ BasiliskII/src/Unix/sysdeps.h     |  2 +-
+ 3 files changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/BasiliskII/src/Unix/Makefile.in b/BasiliskII/src/Unix/Makefile.in
+index 4503e3d..4043ecb 100644
+--- a/BasiliskII/src/Unix/Makefile.in
++++ b/BasiliskII/src/Unix/Makefile.in
+@@ -304,3 +304,8 @@ g_resource.cpp: $(GRESOURCE_SRCS) $(GRESOURCE_XML)
+ 
+ #-------------------------------------------------------------------------
+ # DO NOT DELETE THIS LINE -- make depend depends on it.
++
++# The same objects as a shared library, to run inside another program
++# (build with -fPIC and -DBLUE_LIBRARY)
++library: $(OBJ_DIR) $(OBJS)
++	$(CXX) -shared -o libBasiliskII.so $(OBJS) $(LIBS)
+diff --git a/BasiliskII/src/Unix/main_unix.cpp b/BasiliskII/src/Unix/main_unix.cpp
+index a25e3f0..7ecbca2 100755
+--- a/BasiliskII/src/Unix/main_unix.cpp
++++ b/BasiliskII/src/Unix/main_unix.cpp
+@@ -312,6 +312,9 @@ static void sigsegv_dump_state(sigsegv_info_t *sip)
+ #ifdef ENABLE_MON
+ 	const char *arg[4] = {"mon", "-m", "-r", NULL};
+ 	mon(3, arg);
++#endif
++#ifdef BLUE_LIBRARY
++	return;							// A crash of the whole program
+ #endif
+ 	QuitEmulator();
+ }
+@@ -439,7 +442,13 @@ static void gui_activate (GtkApplication *app)
+ #endif
+ #endif
+ 
++#ifdef BLUE_LIBRARY
++extern void BlueEmuExiting(void);
++extern void BlueEmuExited(int status);
++int BlueEmuMain(int argc, char **argv)
++#else
+ int main(int argc, char **argv)
++#endif
+ {
+ #ifdef ENABLE_GTK3
+ 	GtkApplication *app = NULL;
+@@ -578,7 +587,7 @@ int main(int argc, char **argv)
+ 		}
+ 	}
+ 
+-#ifndef USE_SDL_VIDEO
++#if !defined(USE_SDL_VIDEO) && !defined(BLUE_LIBRARY)
+ 	// Open display
+ 	x_display = XOpenDisplay(x_display_name);
+ 	if (x_display == NULL) {
+@@ -970,6 +979,9 @@ int main(int argc, char **argv)
+ void QuitEmulator(void)
+ {
+ 	D(bug("QuitEmulator\n"));
++#ifdef BLUE_LIBRARY
++	BlueEmuExiting();				// Blue must not read the memory from here on
++#endif
+ 
+ #if EMULATED_68K
+ 	// Exit 680x0 emulation
+@@ -1057,6 +1069,9 @@ void QuitEmulator(void)
+ 			rpc_method_wait_for_reply(gui_connection, RPC_TYPE_INVALID);
+ 	}
+ 
++#ifdef BLUE_LIBRARY
++	BlueEmuExited(0);				// The process is not ours to end
++#endif
+ 	exit(0);
+ }
+ 
+diff --git a/BasiliskII/src/Unix/sysdeps.h b/BasiliskII/src/Unix/sysdeps.h
+index 51f436c..81d89b0 100644
+--- a/BasiliskII/src/Unix/sysdeps.h
++++ b/BasiliskII/src/Unix/sysdeps.h
+@@ -107,7 +107,7 @@
+ #endif
+ 
+ /* Direct Addressing requires Video on SEGV signals in plain X11 mode */
+-#if DIRECT_ADDRESSING && (!ENABLE_VOSF && !USE_SDL_VIDEO)
++#if DIRECT_ADDRESSING && (!ENABLE_VOSF && !USE_SDL_VIDEO) && !defined(BLUE_LIBRARY)
+ # undef  ENABLE_VOSF
+ # define ENABLE_VOSF 1
+ #endif

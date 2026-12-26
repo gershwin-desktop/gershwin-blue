@@ -1,0 +1,63 @@
+#!/bin/sh
+# Builds libBasiliskII.so from the macemu submodule here, which stays as it was
+# checked out: a copy of its Basilisk II gets the patches in patches/ and
+# Blue's own files from Emulator/ and ../../Common.  Nothing is done when none
+# of those has changed.
+set -e
+# Called from Blue's GNUmakefile, whose settings are not the emulator's.
+unset MAKEFLAGS MFLAGS MAKELEVEL CC CXX CPP CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+
+top=$(cd "$(dirname "$0")" && pwd)
+common=$(cd "$top/../../Common" && pwd)
+out=$top/obj-emulator
+lib=$out/libBasiliskII.so
+
+# A fresh clone does not have the submodule yet.  One that is there is left at
+# whatever version it has been moved to.
+if [ ! -f "$top/macemu/BasiliskII/src/Unix/autogen.sh" ]; then
+    git -C "$top" submodule update --init macemu || {
+        echo "macemu is missing and could not be fetched" >&2
+        exit 1
+    }
+fi
+
+stamp=$(cd "$top" && { git -C macemu rev-parse HEAD 2>/dev/null || true
+                       cat build.sh patches/*.patch Emulator/* "$common"/BlueEmu*; } | sha256sum)
+if [ -f "$lib" ] && [ "$(cat "$out/stamp" 2>/dev/null)" = "$stamp" ]; then
+    exit 0
+fi
+
+rm -rf "$out"
+mkdir -p "$out/tree"
+cp -a "$top/macemu/BasiliskII" "$out/tree/"
+for p in "$top"/patches/*.patch; do
+    patch -s -p1 -d "$out/tree" < "$p" || {
+        echo "$p does not apply to this macemu; see README.md" >&2
+        exit 1
+    }
+done
+
+unix=$out/tree/BasiliskII/src/Unix
+cp "$top"/Emulator/*.cpp "$top"/Emulator/blue.h "$common"/BlueEmu.h "$common"/BlueEmuAPI.cpp "$unix/"
+cd "$unix"
+NO_CONFIGURE=1 ./autogen.sh > "$out/build.log" 2>&1
+./configure --disable-sdl-video --disable-sdl-audio --with-gtk=no \
+    --without-mon --without-esd --with-bincue=no --with-libvhd=no \
+    --with-vdeplug=no --disable-vosf --disable-jit-compiler \
+    --enable-addressing=direct >> "$out/build.log" 2>&1
+
+# The sources the system decides; Blue's own in place of the X11, sound and
+# clipboard drivers.
+sys="video_blue.cpp windows_blue.cpp guest_blue.cpp library_blue.cpp
+     pause_blue.cpp audio_blue.cpp clip_blue.cpp BlueEmuAPI.cpp
+     extfs_unix.cpp serial_unix.cpp ether_unix.cpp Linux/scsi_linux.cpp
+     ../dummy/prefs_editor_dummy.cpp main_unix.cpp prefs_unix.cpp"
+flags="-g -O2 -fPIC -fno-strict-aliasing -fwrapv -DBLUE_LIBRARY"
+if ! make -j"${JOBS:-4}" library CXXFLAGS="$flags" CFLAGS="-g -O2 -fPIC -DBLUE_LIBRARY" \
+        SYSSRCS="$(echo $sys)" LIBS="-lpthread -lrt -lm -lasound -lX11" >> "$out/build.log" 2>&1; then
+    grep -E "error|undefined" "$out/build.log" | head -20 >&2
+    echo "Building Basilisk II failed; see $out/build.log" >&2
+    exit 1
+fi
+cp libBasiliskII.so "$lib"
+echo "$stamp" > "$out/stamp"

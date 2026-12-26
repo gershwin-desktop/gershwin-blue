@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: probonopd <probonopd@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 14:29:51 +0000
+Subject: [PATCH 3/4] Name the shared volume after its folder
+
+---
+ BasiliskII/src/extfs.cpp | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/BasiliskII/src/extfs.cpp b/BasiliskII/src/extfs.cpp
+index 99d11d9..00cfc3c 100644
+--- a/BasiliskII/src/extfs.cpp
++++ b/BasiliskII/src/extfs.cpp
+@@ -482,6 +482,18 @@ void ExtFSInit(void)
+ 	if (path != NULL) {
+ 		strncpy(RootPath, path, MAX_PATH_LENGTH - 1);
+ 		RootPath[MAX_PATH_LENGTH - 1] = 0;
++#ifdef BLUE_LIBRARY
++		// The volume is called after the folder, cut to 27 bytes
++		const char *slash = strrchr(RootPath, '/');
++		if (slash != NULL && slash[1] != 0) {
++			delete[] p->name;
++			p->name = new char[strlen(slash + 1) + 1];
++			strcpy(p->name, slash + 1);
++			strncpy(p->guest_name, host_encoding_to_macroman(p->name), 27);
++			p->guest_name[27] = 0;
++			cstr2pstr(VOLUME_NAME, p->guest_name);
++		}
++#endif
+ 		if (stat(RootPath, &root_stat))
+ 			return;
+ 		if (!S_ISDIR(root_stat.st_mode))

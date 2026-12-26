@@ -114,7 +114,11 @@ static NSMutableDictionary *ParseMenu(NSData *d, NSDictionary *all, NSSet *outer
         }
       [items addObject: item];
     }
-  return [@{ @"id": @(menuID), @"title": MacString(p + 15, p[14]),
+  /* System 7 gives the help menu an icon (a 1 and its handle) for a title. */
+  NSString *title = menuID == -16490 && p[14] == 5 && p[15] == 1
+    ? @"Help" : MacString(p + 15, p[14]);
+
+  return [@{ @"id": @(menuID), @"title": title,
              @"enabled": @((flags & 1) != 0), @"items": items } mutableCopy];
 }
 

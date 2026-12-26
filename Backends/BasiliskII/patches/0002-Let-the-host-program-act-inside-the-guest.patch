@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: probonopd <probonopd@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 14:29:51 +0000
+Subject: [PATCH 2/4] Let the host program act inside the guest
+
+---
+ BasiliskII/src/emul_op.cpp       | 22 ++++++++++++++++++++++
+ BasiliskII/src/include/emul_op.h |  3 +++
+ 2 files changed, 25 insertions(+)
+
+diff --git a/BasiliskII/src/emul_op.cpp b/BasiliskII/src/emul_op.cpp
+index 30f55d9..365f263 100644
+--- a/BasiliskII/src/emul_op.cpp
++++ b/BasiliskII/src/emul_op.cpp
+@@ -51,6 +51,13 @@
+ 
+ extern bool tick_inhibit;
+ 
++#ifdef BLUE_LIBRARY
++extern void BlueGuestInstall(void);
++extern void BlueGuestTick(void);
++extern void BlueGuestEvent(const M68kRegisters *regs);
++extern void BlueEmuPausePoint(void);		// Waits while the host has the guest suspended
++#endif
++
+ void PlayStartupSound();
+ 
+ /*
+@@ -266,6 +273,9 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
+ 				WriteMacInt8(asc_regs + 0x800, 0x0f);	// Set ASC version number
+ 				WriteMacInt32(0xcc0, asc_regs);			// Set ASCBase
+ 			}
++#ifdef BLUE_LIBRARY
++			BlueGuestInstall();
++#endif
+ 			break;
+ 		}
+ 
+@@ -450,6 +460,9 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
+ 		}
+ 
+ 		case M68K_EMUL_OP_IRQ:			// Level 1 interrupt
++#ifdef BLUE_LIBRARY
++			BlueEmuPausePoint();
++#endif
+ 			r->d[0] = 0;
+ 
+ 			if (InterruptFlags & INTFLAG_60HZ) {
+@@ -465,6 +478,9 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
+ 					TimerInterrupt();
+ #endif
+ 					VideoInterrupt();
++#ifdef BLUE_LIBRARY
++					BlueGuestTick();
++#endif
+ 
+ 					// Call DoVBLTask(0)
+ 					if (ROMVersion == ROM_VERSION_32) {
+@@ -596,6 +612,12 @@ void EmulOp(uint16 opcode, M68kRegisters *r)
+ 			break;
+ 		}
+ 
++#ifdef BLUE_LIBRARY
++		case M68K_EMUL_OP_BLUE_EVENT:
++			BlueGuestEvent(r);
++			break;
++#endif
++
+ 		default:
+ 			printf("FATAL: EMUL_OP called with bogus opcode %08x\n", opcode);
+ 			printf("d0 %08x d1 %08x d2 %08x d3 %08x\n"
+diff --git a/BasiliskII/src/include/emul_op.h b/BasiliskII/src/include/emul_op.h
+index e768412..8afe093 100644
+--- a/BasiliskII/src/include/emul_op.h
++++ b/BasiliskII/src/include/emul_op.h
+@@ -91,6 +91,9 @@ enum {
+ 	M68K_EMUL_OP_DEBUGUTIL,
+ 	M68K_EMUL_OP_IDLE_TIME,
+ 	M68K_EMUL_OP_SUSPEND,
++#ifdef BLUE_LIBRARY
++	M68K_EMUL_OP_BLUE_EVENT,		// The host program's GetNextEvent filter
++#endif
+ 	M68K_EMUL_OP_MAX				// highest number
+ };
+ 

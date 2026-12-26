@@ -1,3 +1,6 @@
 [submodule "SheepRazor"]
 	path = Backends/SheepRazor/SheepRazor
 	url = https://github.com/ibraud/SheepRazor
+[submodule "Backends/BasiliskII/macemu"]
+	path = Backends/BasiliskII/macemu
+	url = https://github.com/kanjitalk755/macemu
