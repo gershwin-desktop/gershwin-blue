@@ -29,6 +29,7 @@ build both, make that line `BACKENDS ?= SheepRazor BasiliskII`.
 | BasiliskII | 68k | [Basilisk II](https://github.com/kanjitalk755/macemu) |
 | MiniVMac | 68000, System 6 | [Mini vMac](https://github.com/mihaip/minivmac) |
 | DingusPPC | PowerPC, a whole G3 computer | [DingusPPC](https://github.com/dingusdev/dingusppc) |
+| Executor2000 | 68k, without a ROM or disk | [Executor 2000](https://github.com/autc04/executor) |
 
 SheepRazor starts 9.0.4, 9.0, 8.6, 8.5 or 7.5.3, chosen in Preferences and
 used from the next start. Each is downloaded when first chosen and has a disk
@@ -161,3 +162,7 @@ version 3 or later, and so are Blue's files in `Backends/DingusPPC/Emulator/`.
 A Blue built with this backend can only be distributed under version 3 or
 later, so a Blue with both the DingusPPC and the MiniVMac backend cannot be
 passed on.
+
+The Executor2000 backend builds Executor 2000, which is under an MIT style
+license, with cxmon under version 2 or later of the GNU General Public
+License. See [Backends/Executor2000](Backends/Executor2000/README.md).
