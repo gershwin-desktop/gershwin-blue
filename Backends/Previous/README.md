@@ -15,7 +15,7 @@ are no separate windows, no menus in Gershwin's menu bar, no shared clipboard,
 no opening of files or dropping them on the guest, and no disk and CD library.
 
 - Files in `~/Blue Environment Shared` are under `/Net/nfs` in the guest.
-- The guest's pointer moves when you click or drag, not while you hover.
+- The guest's pointer follows yours over its window.
 - There is one mouse button.
 - Blue asks before it downloads a ROM and a disk for the chosen system. The
   disks are 1 to 2 GB once unpacked, and what the guest writes stays in them.
@@ -34,7 +34,10 @@ sources and save it again with `git diff`.
 
 ## License
 
-Previous is under the GNU General Public License, version 2 or later, as Blue.
+Previous is under the GNU General Public License, version 2 or later, and so is
+`Emulator/`, which is built into it. They make up the emulator's own process,
+`blue-emulator`, with `libprevious.so`. `PreviousBackend.m`, which runs in Blue,
+is under the BSD 2-Clause License, as Blue.
 Its NeXTdimension graphics board is left out of the build, because the i860
 emulator it needs is licensed for non-commercial use only. The ROM images that
 Previous's sources carry are removed after the export and are not part of Blue.
