@@ -6,9 +6,12 @@
 
 #import <AppKit/AppKit.h>
 
-/* The window shown while Mac OS is fetched and started. */
+/* The window shown while the system is fetched and started. */
 @interface BlueStartup : NSObject
 - (instancetype) initWithTarget: (id)target stop: (SEL)stop;
 - (void) show: (NSString *)status fraction: (double)fraction;
 - (void) close;
+/* Asks before going on: "button" calls "then", the other button stops. */
+- (void) ask: (NSString *)title detail: (NSString *)detail
+      button: (NSString *)button then: (void (^)(void))then;
 @end

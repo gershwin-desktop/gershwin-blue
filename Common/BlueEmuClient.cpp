@@ -32,6 +32,8 @@ extern char **environ;
 
 static pid_t child = -1;
 static int link_ = -1;
+/* Set once the child is gone: whether it failed. */
+static bool failed;
 static BlueShared *memory;
 /* Held around the socket: an answer belongs to whoever asked. */
 static std::mutex channel;
@@ -150,12 +152,25 @@ int BlueEmuRunning(void)
   if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK
                  && errno != EINTR))
     {
+      int status = 0;
+
       close(link_);
       link_ = -1;
-      waitpid(child, nullptr, 0);
+      /* The status is not to be had when something else in the program has
+         collected the child (NSTask may), so the emulator also says when the
+         guest shut down. */
+      pid_t got = waitpid(child, &status, 0);
+
+      failed = !memory->shutDown.load()
+        && !(got == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
       return 0;
     }
   return 1;
+}
+
+int BlueEmuCrashed(void)
+{
+  return failed;
 }
 
 uint32_t BlueEmuSerial(void)
@@ -407,4 +422,5 @@ int BlueEmuPeek(uint32_t address, void *out, uint32_t length)
   return 1;
 }
 
+#define BLUE_EMU_CRASHED
 #include "BlueEmuAPI.cpp"

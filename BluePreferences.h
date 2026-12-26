@@ -21,6 +21,10 @@ extern NSString * const BlueMenuBarGershwin; /* "native" */
 /* The environment has not been started, and only -start does. */
 - (BOOL) waiting;
 - (void) start;
+/* Where the backend keeps its files. */
+- (NSString *) folder;
+/* Replaces the system disk, starting Blue again. */
+- (void) resetDisk;
 @end
 
 @interface BluePreferences : NSObject

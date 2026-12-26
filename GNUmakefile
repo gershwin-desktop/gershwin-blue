@@ -22,6 +22,10 @@ Blue_OBJC_FILES = main.m BlueBackends.m BlueGuest.m BlueGuestMenus.m \
 	BlueDownload.m BlueScreenView.m BlueStartup.m BlueWindows.m \
 	BluePointer.m BlueScroll.m BlueKeyboard.m BlueTyping.m BlueClipboard.m BlueFiles.m BlueStandIns.m \
 	BlueMedia.m BlueLibrary.m
+# Setting up, pausing when idle, and what follows when the guest fails.
+Blue_OBJC_FILES += BlueSetup.m BlueIdle.m BlueRecovery.m
+Blue_LANGUAGES = English
+Blue_LOCALIZED_RESOURCE_FILES = Localizable.strings
 # The disks kept on this computer, and the reader that completes them.
 Blue_OBJC_FILES += BlueStorage.m
 Blue_CC_FILES += Common/BlueDisk.cpp

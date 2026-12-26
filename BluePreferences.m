@@ -7,25 +7,48 @@
 #import "BluePreferences.h"
 
 #import "BlueBackends.h"
+#import "BlueDownload.h"
+#import "BlueIdle.h"
+#import "BlueRecovery.h"
 #import "BlueStorage.h"
 #import "BlueWindows.h"
 
 NSString * const BlueMenuBarMacOS = @"overlay";
 NSString * const BlueMenuBarGershwin = @"native";
 
+/*
+ * A pop-up button whose list is seen: the window manager keeps a floating
+ * window above the list, so the window is an ordinary one while it is open.
+ */
+@interface BluePopUp : NSPopUpButton
+@end
+
+@implementation BluePopUp
+- (void) mouseDown: (NSEvent *)event
+{
+  NSInteger level = [[self window] level];
+
+  [[self window] setLevel: NSNormalWindowLevel];
+  [super mouseDown: event];
+  [[self window] setLevel: level];
+}
+@end
+
 @implementation BluePreferences
 {
   NSWindow *window;
   NSPopUpButton *choice;
-  NSPopUpButton *which;
   NSPopUpButton *system;
+  NSArray *systems;
   BlueStorage *storage;
 }
 
-- (void) label: (NSString *)text at: (CGFloat)y
+enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
+       FieldWidth = Width - Field - Margin };
+
+- (NSTextField *) text: (NSString *)text frame: (NSRect)frame
 {
-  NSTextField *label = [[NSTextField alloc]
-                         initWithFrame: NSMakeRect(20, y, 90, 22)];
+  NSTextField *label = [[NSTextField alloc] initWithFrame: frame];
 
   [label setStringValue: text];
   [label setBezeled: NO];
@@ -33,32 +56,115 @@ NSString * const BlueMenuBarGershwin = @"native";
   [label setEditable: NO];
   [label setSelectable: NO];
   [[window contentView] addSubview: label];
+  return label;
+}
+
+- (void) label: (NSString *)text at: (CGFloat)y
+{
+  [self text: text frame: NSMakeRect(Margin, y, LabelWidth, 22)];
+}
+
+- (NSButton *) button: (NSString *)title action: (SEL)action
+                frame: (NSRect)frame
+{
+  NSButton *button = [[NSButton alloc] initWithFrame: frame];
+
+  [button setTitle: title];
+  [button setTarget: self];
+  [button setAction: action];
+  [[window contentView] addSubview: button];
+  return button;
+}
+
+- (NSButton *) checkbox: (NSString *)title action: (SEL)action
+                     on: (BOOL)on at: (CGFloat)y
+{
+  NSButton *box = [self button: title action: action
+                         frame: NSMakeRect(Field, y, FieldWidth, 24)];
+
+  [box setButtonType: NSSwitchButton];
+  [box setState: on ? NSOnState : NSOffState];
+  return box;
+}
+
+- (BlueDownload *) files
+{
+  return [[BlueDownload alloc] initWithFolder: [_delegate folder]
+    items: [[_delegate backend] downloads]];
+}
+
+/* The one that is running, or about to. */
+- (void) selectSystem
+{
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSString *backend = [defaults stringForKey: BlueBackendDefault]
+    ?: [[_delegate backend] name];
+  NSString *chosen = [backend isEqualToString: [[_delegate backend] name]]
+    ? BlueBackendSystem([_delegate backend]) : nil;
+
+  for (NSUInteger i = 0; i < [systems count]; i++)
+    {
+      NSDictionary *s = [systems objectAtIndex: i];
+
+      if ([[s objectForKey: @"backend"] isEqualToString: backend]
+          && ([s objectForKey: @"system"] == nil
+              || chosen == nil
+              || [[s objectForKey: @"system"] isEqualToString: chosen]))
+        {
+          [system selectItemAtIndex: i];
+          return;
+        }
+    }
 }
 
 - (void) build
 {
-  NSArray *systems = BlueBackendSystems([_delegate backend]);
-  BOOL several = [BlueBackendNames() count] > 1;
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   /* A guest shown whole has no windows to frame. */
   BOOL frames = ![_delegate wholeScreen];
-  CGFloat height = 132 + (several ? 32 : 0) + ([systems count] > 1 ? 32 : 0)
-    + (frames ? 28 : 0);
+  BOOL several;
+  CGFloat y, height;
 
-  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 340, height)
-                                       styleMask: NSTitledWindowMask
-                                                  | NSClosableWindowMask
-                                         backing: NSBackingStoreBuffered
-                                           defer: NO];
-  [window setTitle: @"Preferences"];
+  systems = BlueStartupSystems();
+  several = [systems count] > 1;
+  height = 168 + (several ? 56 : 0) + (frames ? 26 : 0);
+  window = [[NSWindow alloc]
+    initWithContentRect: NSMakeRect(0, 0, Width, height)
+              styleMask: NSTitledWindowMask | NSClosableWindowMask
+                backing: NSBackingStoreBuffered
+                  defer: NO];
+  [window setTitle: NSLocalizedString(@"Preferences", @"")];
   [window setReleasedWhenClosed: NO];
   /* Guest windows stay below it: BlueWindows looks for the level. */
   [window setLevel: NSFloatingWindowLevel];
 
-  [self label: @"Menu bar:" at: 90];
+  y = height - 40;
+  if (several)
+    {
+      [self label: NSLocalizedString(@"Startup system:", @"") at: y];
+      system = [[BluePopUp alloc]
+        initWithFrame: NSMakeRect(Field, y, FieldWidth, 22) pullsDown: NO];
+      for (NSDictionary *s in systems)
+        {
+          [system addItemWithTitle: [s objectForKey: @"title"]];
+        }
+      [self selectSystem];
+      [system setTarget: self];
+      [system setAction: @selector(system:)];
+      [[window contentView] addSubview: system];
+      NSTextField *note = [self text:
+        NSLocalizedString(@"Used the next time Blue starts.", @"")
+        frame: NSMakeRect(Field - 2, y - 24, FieldWidth, 18)];
 
-  choice = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(115, 90, 205, 22)
-                                      pullsDown: NO];
-  [choice addItemWithTitle: @"Blue Environment"];
+      [note setFont: [NSFont systemFontOfSize:
+                       [NSFont smallSystemFontSize]]];
+      y -= 56;
+    }
+
+  [self label: NSLocalizedString(@"Menu bar:", @"") at: y];
+  choice = [[BluePopUp alloc]
+    initWithFrame: NSMakeRect(Field, y, FieldWidth, 22) pullsDown: NO];
+  [choice addItemWithTitle: NSLocalizedString(@"Blue Environment", @"")];
   [choice addItemWithTitle: @"Gershwin"];
   [choice setTarget: self];
   [choice setAction: @selector(chosen:)];
@@ -66,94 +172,46 @@ NSString * const BlueMenuBarGershwin = @"native";
   [choice setEnabled: ![_delegate wholeScreen]];
   [[window contentView] addSubview: choice];
 
-  if ([systems count] > 1)
-    {
-      CGFloat y = several ? 156 : 124;
-
-      [self label: @"System:" at: y];
-      system = [[NSPopUpButton alloc]
-                 initWithFrame: NSMakeRect(115, y, 205, 22) pullsDown: NO];
-      [system addItemsWithTitles: systems];
-      [system selectItemWithTitle: BlueBackendSystem([_delegate backend])];
-      [system setToolTip: @"Used from the next start of Blue."];
-      [system setTarget: self];
-      [system setAction: @selector(system:)];
-      [[window contentView] addSubview: system];
-    }
-
+  y -= 32;
   if (frames)
     {
-      NSButton *native = [[NSButton alloc]
-        initWithFrame: NSMakeRect(115, height - 34, 205, 24)];
-
-      [native setButtonType: NSSwitchButton];
-      [native setTitle: @"Gershwin window frames"];
-      [native setState: [[NSUserDefaults standardUserDefaults]
-                          boolForKey: BlueNativeFramesDefault]
-                          ? NSOnState : NSOffState];
-      [native setTarget: self];
-      [native setAction: @selector(frames:)];
-      [[window contentView] addSubview: native];
+      [self checkbox: NSLocalizedString(@"Gershwin window frames", @"")
+              action: @selector(frames:)
+                  on: [defaults boolForKey: BlueNativeFramesDefault] at: y];
+      y -= 26;
     }
+  [defaults registerDefaults: @{ BluePauseDefault: @YES }];
+  [self checkbox: NSLocalizedString(@"Pause when not in use", @"")
+          action: @selector(pause:)
+              on: [defaults boolForKey: BluePauseDefault] at: y];
 
-  /* Only when there is a choice of backends to build into Blue. */
-  if (several)
-    {
-      [self label: @"Backend:" at: 124];
-      which = [[NSPopUpButton alloc]
-                initWithFrame: NSMakeRect(115, 124, 205, 22) pullsDown: NO];
-      [which addItemsWithTitles: BlueBackendNames()];
-      [which selectItemWithTitle: [[NSUserDefaults standardUserDefaults]
-                                    stringForKey: BlueBackendDefault]
-                                    ?: @"SheepRazor"];
-      [which setToolTip: @"Used from the next start of Blue."];
-      [which setTarget: self];
-      [which setAction: @selector(backend:)];
-      [[window contentView] addSubview: which];
-    }
-
-  NSButton *library = [[NSButton alloc]
-                        initWithFrame: NSMakeRect(220, 52, 100, 24)];
-  [library setTitle: @"Library..."];
-  [library setTarget: self];
-  [library setAction: @selector(library:)];
+  CGFloat third = (Width - 2 * Margin - 2 * 8) / 3;
   if (![_delegate waiting] && [_delegate hasDrives])
     {
-      [[window contentView] addSubview: library];
+      [self button: NSLocalizedString(@"Disks and CDs...", @"")
+            action: @selector(library:)
+             frame: NSMakeRect(Margin, 52, third, 24)];
     }
-
-  NSButton *downloads = [[NSButton alloc]
-                          initWithFrame: NSMakeRect(115, 52, 100, 24)];
-  [downloads setTitle: @"Downloads..."];
-  [downloads setTarget: self];
-  [downloads setAction: @selector(storage:)];
-  [[window contentView] addSubview: downloads];
-
-  /* A suspended Mac takes no processor time. */
-  NSButton *suspend = [[NSButton alloc] initWithFrame: NSMakeRect(20, 52, 90, 24)];
-  [suspend setButtonType: NSSwitchButton];
-  [suspend setTitle: @"Suspend"];
-  [suspend setTarget: self];
-  [suspend setAction: @selector(suspend:)];
-  if (![_delegate waiting])
+  [self button: NSLocalizedString(@"Downloads...", @"")
+        action: @selector(storage:)
+         frame: NSMakeRect(Margin + third + 8, 52, third, 24)];
+  if ([[self files] hasDisks])
     {
-      [[window contentView] addSubview: suspend];
+      [self button: NSLocalizedString(@"Reset Disk...", @"")
+            action: @selector(reset:)
+             frame: NSMakeRect(Margin + 2 * (third + 8), 52, third, 24)];
     }
 
-  /* With the Mac OS menu bar on screen there is no Gershwin menu to quit. */
-  NSButton *quit = [[NSButton alloc] initWithFrame: NSMakeRect(220, 16, 100, 24)];
-  [quit setTitle: @"Quit Blue"];
+  /* With the guest's menu bar on screen there is no Gershwin menu to quit. */
+  NSButton *quit = [self button: NSLocalizedString(@"Quit Blue", @"")
+                         action: @selector(terminate:)
+                          frame: NSMakeRect(Width - Margin - 100, 16, 100, 24)];
   [quit setTarget: NSApp];
-  [quit setAction: @selector(terminate:)];
-  [[window contentView] addSubview: quit];
-  NSButton *screen = [[NSButton alloc]
-                       initWithFrame: NSMakeRect(20, 16, 180, 24)];
-  [screen setTitle: [_delegate waiting] ? @"Start Blue Environment"
-                                        : @"Show Blue Environment"];
-  [screen setTarget: self];
-  [screen setAction: [_delegate waiting] ? @selector(start:)
-                                         : @selector(screen:)];
-  [[window contentView] addSubview: screen];
+  [self button: [_delegate waiting]
+                  ? NSLocalizedString(@"Start Blue Environment", @"")
+                  : NSLocalizedString(@"Show Blue Environment", @"")
+        action: [_delegate waiting] ? @selector(start:) : @selector(screen:)
+         frame: NSMakeRect(Margin, 16, 200, 24)];
   [window center];
 }
 
@@ -163,7 +221,7 @@ NSString * const BlueMenuBarGershwin = @"native";
     {
       [self build];
     }
-  [choice selectItemAtIndex: [kind isEqualToString: BlueMenuBarGershwin] ? 1 : 0];
+  [self showingMenuBar: kind];
   [NSApp activateIgnoringOtherApps: YES];
   BlueStandApart(window);
   [window makeKeyAndOrderFront: nil];
@@ -185,20 +243,9 @@ NSString * const BlueMenuBarGershwin = @"native";
   [choice selectItemAtIndex: [kind isEqualToString: BlueMenuBarGershwin] ? 1 : 0];
 }
 
-- (void) backend: (id)sender
-{
-  [[NSUserDefaults standardUserDefaults] setObject: [sender titleOfSelectedItem]
-                                            forKey: BlueBackendDefault];
-  /* The systems listed are those of the backend that is loaded. */
-  [system setEnabled: [[sender titleOfSelectedItem]
-                        isEqualToString: [[_delegate backend] name]]];
-}
-
 - (void) system: (id)sender
 {
-  [[NSUserDefaults standardUserDefaults]
-    setObject: [sender titleOfSelectedItem]
-       forKey: BlueSystemDefault([_delegate backend])];
+  BlueChooseStartupSystem([systems objectAtIndex: [system indexOfSelectedItem]]);
 }
 
 - (void) frames: (id)sender
@@ -208,9 +255,11 @@ NSString * const BlueMenuBarGershwin = @"native";
      forKey: BlueNativeFramesDefault];
 }
 
-- (void) suspend: (id)sender
+- (void) pause: (id)sender
 {
-  blueEmu->SetPaused([sender state] == NSOnState);
+  [[NSUserDefaults standardUserDefaults]
+    setBool: [sender state] == NSOnState
+     forKey: BluePauseDefault];
 }
 
 - (void) library: (id)sender
@@ -226,6 +275,14 @@ NSString * const BlueMenuBarGershwin = @"native";
                   initWithBackend: [[_delegate backend] name]];
     }
   [storage show];
+}
+
+- (void) reset: (id)sender
+{
+  if (BlueRecoveryConfirmReset([self files]))
+    {
+      [_delegate resetDisk];
+    }
 }
 
 - (void) screen: (id)sender

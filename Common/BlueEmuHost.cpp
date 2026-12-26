@@ -200,6 +200,7 @@ static void *watch(void *)
       if (!emu->Running())
         {
           /* The guest has shut down, and Blue learns it from the socket. */
+          memory->shutDown = 1;
           fflush(nullptr);
           _exit(0);
         }

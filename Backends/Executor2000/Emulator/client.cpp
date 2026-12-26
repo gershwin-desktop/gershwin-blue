@@ -34,6 +34,8 @@ static std::string program, shared;
 static int screenWidth = 800, screenHeight = 600;
 static pid_t child = -1;
 static int input = -1;
+/* Set once the child is gone: whether it failed. */
+static bool failed;
 static BlueShared *memory;
 static std::mutex frameLock, inputLock;
 static std::vector<uint32_t> frame;
@@ -151,6 +153,11 @@ int BlueEmuStart(const char *vmdir)
     return 1;
 }
 
+int BlueEmuCrashed(void)
+{
+    return failed;
+}
+
 int BlueEmuRunning(void)
 {
     if(input < 0)
@@ -161,7 +168,12 @@ int BlueEmuRunning(void)
 
     if(n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
     {
-        waitpid(child, nullptr, WNOHANG);
+        int status = 0;
+
+        close(input);
+        input = -1;
+        failed = waitpid(child, &status, 0) == child
+            && !(WIFEXITED(status) && WEXITSTATUS(status) == 0);
         return 0;
     }
     return 1;
@@ -287,4 +299,5 @@ void BlueEmuSelectWindow(uint32_t, uint32_t) {}
 void BlueEmuOpen(const char *) {}
 int BlueEmuPeek(uint32_t, void *, uint32_t) { return 0; }
 
+#define BLUE_EMU_CRASHED
 #include "BlueEmuAPI.cpp"

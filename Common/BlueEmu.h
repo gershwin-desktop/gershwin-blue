@@ -55,6 +55,7 @@ typedef struct
 int BlueEmuStart(const char *vmdir);
 /* 0 once Mac OS has shut down or the emulator has given up. */
 int BlueEmuRunning(void);
+int BlueEmuCrashed(void);
 
 /* A frame is published about 30 times a second; the serial counts them.
    Lock, read, unlock: nothing returned outlives BlueEmuUnlock(). */
@@ -144,6 +145,9 @@ typedef struct
   void (*FrontApp)(uint64_t id);
   void (*QuitApp)(uint64_t id);
   int (*CursorImage)(BlueEmuCursor *out);   /* may be NULL */
+  /* 1 when the emulator stopped because it failed rather than because the
+     guest shut down; NULL with an emulator that cannot tell. */
+  int (*Crashed)(void);
 } BlueEmuAPI;
 
 /* What an emulator library exports. */

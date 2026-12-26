@@ -58,7 +58,15 @@ A backend is a bundle whose principal class adopts `BlueBackend`
 
 If the system ROM or disk image are missing from
 `Library/Application Support/Blue/<backend>`, Blue asks before downloading them from a
-third-party web archive. Neither is part of this repository.
+third-party web archive. Neither is part of this repository. A download that
+was stopped goes on where it was. What came for a system disk is kept beside it
+(`<disk>.original`), so **Reset Disk...** in Preferences can put a fresh disk in
+its place without the network; the old one goes to the Trash.
+
+If the environment stops by itself, Blue says so and offers to restart it or to
+reset the disk. After five minutes in the background the environment is paused,
+until Blue is used again; **Pause when not in use** in Preferences switches that
+off.
 
 - Each window in the environment is a window of its own.
   With **Gershwin window frames** ticked in Preferences, those with a close
@@ -113,8 +121,8 @@ downloaded whole stays as it is.
 The environment's menus show in Gershwin's menu bar. "Show Blue Menu Bar" in
 the Blue menu, or Preferences, puts the environment's own menu bar over the
 desktop instead. The "Gershwin Menu" button in that bar, or
-Control-Command-M, goes back. A secondary click on that bar shows Preferences,
-which can also suspend the environment. The choice is kept for the next start.
+Control-Command-M, goes back. A secondary click on that bar shows Preferences.
+The choice is kept for the next start.
 
 Hold Shift while Blue starts to get Preferences alone, for example to choose
 another backend or system first. **Start Blue Environment** there starts

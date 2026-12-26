@@ -11,12 +11,15 @@
 #import "BlueBackends.h"
 #import "BlueFiles.h"
 #import "BlueGuest.h"
+#import "BlueIdle.h"
 #import "BlueLibrary.h"
 #import "BlueMedia.h"
 #import "BlueNativeMenuBar.h"
 #import "BlueOverlayMenuBar.h"
 #import "BluePreferences.h"
+#import "BlueRecovery.h"
 #import "BlueScreenView.h"
+#import "BlueSetup.h"
 #import "BlueStartup.h"
 #import "BlueWindows.h"
 #import "BlueStandIns.h"
@@ -75,6 +78,9 @@ static BOOL ShiftHeld(void)
   NSWindow *screenWindow;
   BlueWindows *windows;
   BlueStandIns *standIns;
+  BlueIdle *idle;
+  /* The quit under way is to make a fresh system disk and start again. */
+  BOOL resetting;
   BlueMedia *media;
   BlueLibrary *library;
   BOOL ready;
@@ -283,6 +289,56 @@ static BOOL ShiftHeld(void)
       BlueFilesOpen(path);
     }
   toOpen = nil;
+  __weak BlueController *weakSelf = self;
+  idle = [[BlueIdle alloc] initWithBusyCheck: ^BOOL {
+      return [weakSelf busy];
+    }];
+}
+
+/* The guest is on screen as a whole, or shutting down. */
+- (BOOL) busy
+{
+  return quitting
+    || ([screenWindow isVisible] && ![screenWindow isMiniaturized]);
+}
+
+/* The emulator failed: say so, and offer to start over. */
+- (void) recover: (BOOL)whileStarting
+{
+  [startup close];
+  [idle stop];
+  [menuBar stop];
+  [standIns stop];
+  [windows stop];
+  switch (BlueRecoveryAsk(whileStarting, [[BlueDownload alloc]
+            initWithFolder: [self folder] items: [backend downloads]]))
+    {
+    case BlueRecoveryReset:
+      [self resetDisk];
+      break;
+    case BlueRecoveryRestart:
+      [self startAgain];
+      break;
+    default:
+      [NSApp terminate: nil];
+    }
+}
+
+/*
+ * Quits, and starts again with a fresh system disk.  A guest that stays up,
+ * because something in it was not to be closed, ends the whole request.
+ */
+- (void) resetDisk
+{
+  resetting = YES;
+  [self performSelector: @selector(forgetReset) withObject: nil
+             afterDelay: 90];
+  [NSApp terminate: nil];
+}
+
+- (void) forgetReset
+{
+  resetting = NO;
 }
 
 - (instancetype) initWithBackend: (id<BlueBackend>)loaded
@@ -315,6 +371,7 @@ static BOOL ShiftHeld(void)
       [toOpen addObject: path];
       return YES;
     }
+  [idle wake];
   blueEmu->SetPaused(0);
   return BlueFilesOpen(path);
 }
@@ -325,7 +382,14 @@ static BOOL ShiftHeld(void)
   if (![self running])
     {
       [tick invalidate];
-      [NSApp terminate: nil];
+      if (!quitting && blueEmu->Crashed != NULL && blueEmu->Crashed())
+        {
+          [self recover: NO];
+        }
+      else
+        {
+          [NSApp terminate: nil];
+        }
       return;
     }
   if (told)
@@ -362,7 +426,7 @@ static BOOL ShiftHeld(void)
   if (![self running])
     {
       [tick invalidate];
-      [self fail: @"The emulator stopped."];
+      [self recover: YES];
       return;
     }
   [startup show: @"Starting the Blue Environment..." fraction: MIN(seconds / usual, 0.95)];
@@ -470,7 +534,7 @@ static BOOL ShiftHeld(void)
  * Another Blue takes over once this one has gone: it cannot be run again in
  * this process, which the system already knows under Blue's name.
  */
-- (void) startAgain
+- (void) launchAnother
 {
   NSTask *task = [[NSTask alloc] init];
   NSMutableDictionary *environment
@@ -488,6 +552,11 @@ static BOOL ShiftHeld(void)
       [arguments subarrayWithRange: NSMakeRange(1, [arguments count] - 1)]]];
   [[NSUserDefaults standardUserDefaults] synchronize];
   [task launch];
+}
+
+- (void) startAgain
+{
+  [self launchAnother];
   [NSApp terminate: nil];
 }
 
@@ -519,30 +588,10 @@ static BOOL ShiftHeld(void)
                                             items: [backend downloads]];
   startup = [[BlueStartup alloc] initWithTarget: self
                                            stop: @selector(stopStartup:)];
-  if ([download needed] == NO)
-    {
-      [self boot];
-      return;
-    }
-  [NSApp activateIgnoringOtherApps: YES];
-  if (NSRunAlertPanel(@"Set up the Blue Environment?", @"%@",
-        @"Download", @"Quit", nil, [backend downloadQuestion]) != NSAlertDefaultReturn)
-    {
-      [NSApp terminate: nil];
-      return;
-    }
-  BlueStartup *window = startup;
   __weak BlueController *weakSelf = self;
-  [download start: ^(NSString *status, double fraction) {
-      [window show: status fraction: fraction];
-    } done: ^(NSString *error) {
-      if (error != nil)
-        {
-          [weakSelf fail: error];
-          return;
-        }
+  BlueSetUp(download, startup, [backend downloadQuestion], ^{
       [weakSelf boot];
-    }];
+    });
 }
 
 /*
@@ -583,6 +632,11 @@ static BOOL ShiftHeld(void)
 - (void) applicationWillTerminate: (NSNotification *)note
 {
   NSLog(@"Blue: quitting");
+  if (resetting)
+    {
+      BlueRecoveryWantReset();
+      [self launchAnother];
+    }
   /* Else the guest is heard beeping as it is asked to shut down.  Nothing
      can stop Blue from quitting any more at this point. */
   if (blueEmu->SetMuted != NULL)

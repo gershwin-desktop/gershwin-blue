@@ -73,6 +73,8 @@ struct BlueShared
   char guestClip[BlueClipMax], hostClip[BlueClipMax];
 
   BlueEmuCursor cursor;                 /* held by "lock" */
+  /* Set by the emulator once the guest has shut itself down. */
+  std::atomic<int32_t> shutDown;
 };
 
 static inline uint32_t *BlueScreenPixels(BlueShared *shared)

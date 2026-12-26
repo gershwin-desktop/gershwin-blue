@@ -32,9 +32,77 @@ NSArray *BlueBackendNames(void)
   return names;
 }
 
+static NSString *SystemKey(NSString *backend)
+{
+  return [@"BlueSystem-" stringByAppendingString: backend];
+}
+
 NSString *BlueSystemDefault(id<BlueBackend> backend)
 {
-  return [@"BlueSystem-" stringByAppendingString: [backend name]];
+  return SystemKey([backend name]);
+}
+
+NSArray *BlueStartupSystems(void)
+{
+  NSMutableArray *all = [NSMutableArray array];
+
+  /* PowerPC, then 68k, then the rest; names not listed come last. */
+  NSArray *order = @[ @"SheepRazor", @"DingusPPC", @"BasiliskII", @"MiniVMac",
+                      @"Previous", @"Executor2000" ];
+  NSMutableArray *names = [NSMutableArray array];
+
+  for (NSString *name in order)
+    {
+      if ([BlueBackendNames() containsObject: name])
+        {
+          [names addObject: name];
+        }
+    }
+  for (NSString *name in BlueBackendNames())
+    {
+      if (![order containsObject: name])
+        {
+          [names addObject: name];
+        }
+    }
+  for (NSString *name in names)
+    {
+      /* Read without loading its code: only one backend can be loaded. */
+      NSBundle *bundle = [NSBundle bundleWithPath: [Folder()
+        stringByAppendingPathComponent:
+          [name stringByAppendingPathExtension: @"backend"]]];
+      NSArray *systems = [[bundle infoDictionary]
+                           objectForKey: @"BlueSystems"];
+
+      if ([systems count] == 0)
+        {
+          [all addObject: @{ @"title": name, @"backend": name }];
+        }
+      for (NSString *system in systems)
+        {
+          /* A bare number is a version of the system SheepRazor runs. */
+          NSString *title = [system intValue] > 0
+            ? [@"Mac OS " stringByAppendingString: system] : system;
+
+          [all addObject: [systems count] > 1
+            ? @{ @"title": title, @"backend": name, @"system": system }
+            : @{ @"title": title, @"backend": name }];
+        }
+    }
+  return all;
+}
+
+void BlueChooseStartupSystem(NSDictionary *system)
+{
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSString *backend = [system objectForKey: @"backend"];
+
+  [defaults setObject: backend forKey: BlueBackendDefault];
+  if ([system objectForKey: @"system"] != nil)
+    {
+      [defaults setObject: [system objectForKey: @"system"]
+                   forKey: SystemKey(backend)];
+    }
 }
 
 NSArray *BlueBackendSystems(id<BlueBackend> backend)

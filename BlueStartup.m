@@ -11,6 +11,9 @@
 enum { Width = 440, Margin = 20, LabelHeight = 18, BarHeight = 16,
        RowHeight = 24, Gap = 12,
        Height = Margin + LabelHeight + Gap / 2 + BarHeight + Gap + RowHeight
+         + Margin,
+       DetailHeight = 108,
+       AskHeight = Margin + LabelHeight + Gap + DetailHeight + Gap + RowHeight
          + Margin };
 
 @interface BlueStartup () <NSWindowDelegate>
@@ -25,6 +28,9 @@ enum { Width = 440, Margin = 20, LabelHeight = 18, BarHeight = 16,
   NSTextField *caption;
   NSButton *cancel;
   BlueScreenView *screen;
+  NSTextField *detail;
+  NSButton *go;
+  void (^next)(void);
 }
 
 static NSTextField *Text(NSString *string)
@@ -70,11 +76,23 @@ static NSTextField *Text(NSString *string)
   [disclosure setAction: @selector(toggleScreen:)];
   [content addSubview: disclosure];
 
-  caption = Text(@"Show startup screen");
+  caption = Text(NSLocalizedString(@"Show startup screen", @""));
   [content addSubview: caption];
 
+  detail = Text(@"");
+  [[detail cell] setWraps: YES];
+  [detail setHidden: YES];
+  [content addSubview: detail];
+
+  go = [[NSButton alloc] initWithFrame: NSZeroRect];
+  [go setTarget: self];
+  [go setAction: @selector(go:)];
+  [go setKeyEquivalent: @"\r"];
+  [go setHidden: YES];
+  [content addSubview: go];
+
   cancel = [[NSButton alloc] initWithFrame: NSZeroRect];
-  [cancel setTitle: @"Stop"];
+  [cancel setTitle: NSLocalizedString(@"Stop", @"")];
   [cancel setTarget: target];
   [cancel setAction: stop];
   [content addSubview: cancel];
@@ -92,6 +110,17 @@ static NSTextField *Text(NSString *string)
   CGFloat y = size.height - Margin - LabelHeight;
 
   [label setFrame: NSMakeRect(Margin - 2, y, wide + 4, LabelHeight)];
+  if (next != nil)
+    {
+      [detail setFrame: NSMakeRect(Margin - 2, Margin + RowHeight + Gap,
+                                   wide + 4, y - Gap - Margin - RowHeight - Gap)];
+      [go setFrame: NSMakeRect(size.width - Margin - 100, Margin, 100,
+                               RowHeight)];
+      [cancel setFrame: NSMakeRect(size.width - Margin - 100 - Gap - 90, Margin,
+                                   90, RowHeight)];
+      [[window contentView] setNeedsDisplay: YES];
+      return;
+    }
   y -= Gap / 2 + BarHeight;
   [bar setFrame: NSMakeRect(Margin, y, wide, BarHeight)];
   y -= Gap + RowHeight;
@@ -148,6 +177,53 @@ static NSTextField *Text(NSString *string)
                        NSMinY([[window screen] visibleFrame]));
   [window setFrame: frame display: YES];
   [self layout];
+}
+
+/* Switches between progress and a question. */
+- (void) asking: (BOOL)asking
+{
+  [detail setHidden: !asking];
+  [go setHidden: !asking];
+  [bar setHidden: asking];
+  [disclosure setHidden: asking];
+  [caption setHidden: asking];
+  [cancel setTitle: asking ? NSLocalizedString(@"Quit", @"")
+                           : NSLocalizedString(@"Stop", @"")];
+  NSSize inside = [[window contentView] bounds].size;
+  NSRect frame = [window frame];
+  CGFloat grow = ((asking ? AskHeight : Height) - inside.height)
+    * (NSWidth(frame) / inside.width);
+
+  if (screen == nil && grow != 0)
+    {
+      frame.size.height += grow;
+      frame.origin.y -= grow;
+      [window setFrame: frame display: YES];
+    }
+  [self layout];
+}
+
+- (void) ask: (NSString *)title detail: (NSString *)text
+      button: (NSString *)button then: (void (^)(void))then
+{
+  next = [then copy];
+  [label setStringValue: title];
+  [label setFont: [NSFont boldSystemFontOfSize: 0]];
+  [detail setStringValue: text];
+  [go setTitle: button];
+  [self asking: YES];
+  [NSApp activateIgnoringOtherApps: YES];
+  [window makeKeyAndOrderFront: nil];
+}
+
+- (void) go: (id)sender
+{
+  void (^then)(void) = next;
+
+  next = nil;
+  [label setFont: [NSFont systemFontOfSize: 0]];
+  [self asking: NO];
+  then();
 }
 
 - (void) show: (NSString *)status fraction: (double)fraction

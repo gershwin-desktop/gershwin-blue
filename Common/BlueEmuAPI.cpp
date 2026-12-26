@@ -34,6 +34,9 @@ const BlueEmuAPI *BlueEmuGetAPI(void)
     BlueEmuFrontApp,
     BlueEmuQuitApp,
     BlueEmuCursorImage,
+#ifdef BLUE_EMU_CRASHED
+    BlueEmuCrashed,
+#endif
   };
 
   return &api;
