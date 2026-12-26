@@ -20,6 +20,12 @@ static Display *dpy;
 /* When a click was let go: the window manager then raises what it sees fit,
    so the Mac's order has to be put back a moment later. */
 static NSTimeInterval clicked;
+/* A window being moved by its title bar, and after that until the Mac has
+   moved it too: "stale" is where the Mac still says it is, up to "settle". */
+static BOOL moving;
+static uint32_t moved;
+static NSRect stale;
+static NSTimeInterval settle;
 
 NSUInteger BlueWindowsCount(void)
 {
@@ -66,6 +72,7 @@ static BOOL PanelOpen(void)
   int contentTop;
   BOOL floating;
   BOOL dragged;    /* the button is down in it, so it stays where it is put */
+  NSRect reported; /* where the Mac last said it is */
 }
 @end
 
@@ -106,6 +113,8 @@ static BOOL PanelOpen(void)
 
 @interface BlueWindowView : NSView
 @property (strong) NSBitmapImageRep *rep;
+/* The picture from before a title bar was pressed. */
+@property (strong) NSBitmapImageRep *before;
 @end
 
 @implementation BlueWindowView
@@ -154,6 +163,18 @@ BLUE_FILES_DROP_METHODS
   grabbed = [NSEvent mouseLocation];
   origin = [window frame].origin;
   onTitle = p.y < window->contentTop;
+  if (onTitle)
+    {
+      for (NSWindow *other in [NSApp windows])
+        {
+          if ([other isKindOfClass: [BlueWindow class]])
+            {
+              BlueWindowView *view = [other contentView];
+
+              [view setBefore: [view rep]];
+            }
+        }
+    }
   BlueGuestPress(p.x, p.y);
 }
 
@@ -168,6 +189,24 @@ BLUE_FILES_DROP_METHODS
     {
       NSPoint now = [NSEvent mouseLocation];
 
+      /* The outline is drawn across the Mac's screen, so it would show in the
+         windows' pictures: keep those from before it until the move is done. */
+      if (!moving && !NSEqualPoints(now, grabbed))
+        {
+          moving = YES;
+          settle = 0;
+          for (NSWindow *other in [NSApp windows])
+            {
+              if ([other isKindOfClass: [BlueWindow class]])
+                {
+                  BlueWindowView *view = [other contentView];
+
+                  [view setRep: [view before]];
+                  [view setNeedsDisplay: YES];
+                }
+            }
+        }
+
       [[self window] setFrameOrigin: NSMakePoint(origin.x + now.x - grabbed.x,
                                                  origin.y + now.y - grabbed.y)];
     }
@@ -179,7 +218,20 @@ BLUE_FILES_DROP_METHODS
 
   blueEmu->MouseMove(p.x, p.y);
   blueEmu->MouseButton(0);
-  ((BlueWindow *)[self window])->dragged = NO;
+  BlueWindow *window = (BlueWindow *)[self window];
+
+  window->dragged = NO;
+  if (moving)
+    {
+      moving = NO;
+      /* The Mac takes a moment; until then it reports the old place. */
+      if (!NSEqualPoints([window frame].origin, origin))
+        {
+          moved = window->address;
+          stale = window->reported;
+          settle = [NSDate timeIntervalSinceReferenceDate] + 0.5;
+        }
+    }
   clicked = [NSDate timeIntervalSinceReferenceDate];
 }
 @end
@@ -249,6 +301,23 @@ BLUE_FILES_DROP_METHODS
   int n = blueEmu->Windows(list, MAX_WINDOWS);
   CGFloat screen = NSHeight([[NSScreen mainScreen] frame]);
 
+  if (settle)
+    {
+      for (int i = 0; i < n; i++)
+        {
+          if (list[i].address == moved
+              && !NSEqualRects(NSMakeRect(list[i].x,
+                   screen - list[i].y - list[i].h, list[i].w, list[i].h), stale))
+            {
+              settle = 0;
+            }
+        }
+      if ([NSDate timeIntervalSinceReferenceDate] > settle)
+        {
+          settle = 0;
+        }
+    }
+
   for (int i = 0; i < n; i++)
     {
       int w, h;
@@ -274,17 +343,20 @@ BLUE_FILES_DROP_METHODS
         }
       window->contentTop = list[i].contentTop;
       window->floating = list[i].floating;
+      window->reported = frame;
       [window setTitle: [NSString stringWithCString: list[i].title
                                encoding: NSMacOSRomanStringEncoding] ?: @""];
-      if (!window->dragged && !NSEqualRects([window frame], frame))
+      if (!window->dragged && !(settle && window->address == moved)
+          && !NSEqualRects([window frame], frame))
         {
           [window setFrame: frame display: NO];
           window->version = version - 1;
         }
-      if (window->version != version)
-        {
-          BlueWindowView *view = [window contentView];
+      BlueWindowView *view = [window contentView];
 
+      if (window->version != version
+          && (!(moving || settle) || [view rep] == nil))
+        {
           window->version = version;
           [view setRep: BlueGuestImage(pixels, w, h)];
           [view setNeedsDisplay: YES];
