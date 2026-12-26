@@ -33,6 +33,14 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
 /* Set when Blue starts itself again to start the environment. */
 static NSString * const BlueStartNow = @"BLUE_START_NOW";
 
+/* Set by SIGTERM, as at logout; watchTick: then quits as from the menu. */
+static volatile sig_atomic_t told;
+
+static void Told(int signal)
+{
+  told = 1;
+}
+
 static BOOL ShiftHeld(void)
 {
   Display *display = XOpenDisplay(NULL);
@@ -70,6 +78,11 @@ static BOOL ShiftHeld(void)
   BlueMedia *media;
   BlueLibrary *library;
   BOOL ready;
+  /* The guest has been asked to shut down, so that Blue can quit; or the user
+     has given up on that. */
+  BOOL quitting, forced;
+  /* Files to open once the guest has started. */
+  NSMutableArray *toOpen;
   /* Started with Shift held: Preferences only, until "Start" there. */
   BOOL waiting;
   NSString *loadedSystem;
@@ -265,6 +278,11 @@ static BOOL ShiftHeld(void)
       [standIns start];
     }
   [startup close];
+  for (NSString *path in toOpen)
+    {
+      BlueFilesOpen(path);
+    }
+  toOpen = nil;
 }
 
 - (instancetype) initWithBackend: (id<BlueBackend>)loaded
@@ -284,9 +302,19 @@ static BOOL ShiftHeld(void)
   return started && blueEmu->Running();
 }
 
-/* A file for the Mac, from the file manager or dropped on Blue's icon. */
+/* A file for the Mac, from the file manager or dropped on Blue's icon.  Until
+   the guest has started it cannot take one, so it waits. */
 - (BOOL) application: (NSApplication *)app openFile: (NSString *)path
 {
+  if (!ready)
+    {
+      if (toOpen == nil)
+        {
+          toOpen = [NSMutableArray array];
+        }
+      [toOpen addObject: path];
+      return YES;
+    }
   blueEmu->SetPaused(0);
   return BlueFilesOpen(path);
 }
@@ -299,6 +327,11 @@ static BOOL ShiftHeld(void)
       [tick invalidate];
       [NSApp terminate: nil];
       return;
+    }
+  if (told)
+    {
+      told = 0;
+      [NSApp terminate: nil];
     }
   BlueClipboardSync();
 }
@@ -320,6 +353,12 @@ static BOOL ShiftHeld(void)
   double usual = [[NSUserDefaults standardUserDefaults]
                    doubleForKey: BlueBootTimeDefault] ?: 60;
 
+  if (told)
+    {
+      /* Still starting: there is nothing unsaved. */
+      [NSApp terminate: nil];
+      return;
+    }
   if (![self running])
     {
       [tick invalidate];
@@ -506,6 +545,41 @@ static BOOL ShiftHeld(void)
     }];
 }
 
+/*
+ * A running guest is asked to shut down, and Blue stays as it is meanwhile:
+ * its programs may have things to ask about unsaved work.  Once the guest has
+ * gone, watchTick: quits for good.
+ */
+- (NSApplicationTerminateReply) applicationShouldTerminate: (NSApplication *)app
+{
+  if (!ready || ![self running]
+      || ![backend respondsToSelector: @selector(askToShutDown)])
+    {
+      return NSTerminateNow;
+    }
+  if (quitting)
+    {
+      NSInteger answer = NSRunAlertPanel(
+        @"The Blue Environment has not shut down yet", @"%@",
+        @"Keep Waiting", @"Quit Anyway", @"Ask Again",
+        @"A program in it may be waiting for an answer. Quitting now "
+        @"loses work that is not saved.");
+
+      if (answer == NSAlertAlternateReturn)
+        {
+          forced = YES;
+          return NSTerminateNow;
+        }
+      if (answer == NSAlertDefaultReturn || ![self running])
+        {
+          return [self running] ? NSTerminateCancel : NSTerminateNow;
+        }
+    }
+  quitting = YES;
+  [backend askToShutDown];
+  return NSTerminateCancel;
+}
+
 - (void) applicationWillTerminate: (NSNotification *)note
 {
   NSLog(@"Blue: quitting");
@@ -519,7 +593,7 @@ static BOOL ShiftHeld(void)
   [menuBar stop];
   [standIns stop];
   [windows stop];
-  if (started)
+  if (started && !forced)
     {
       [backend shutDown];
     }
@@ -538,6 +612,7 @@ int main(int argc, const char **argv)
     {
       /* A stopped emulator must not take Blue with it. */
       signal(SIGPIPE, SIG_IGN);
+      signal(SIGTERM, Told);
       [NSApplication sharedApplication];
       /* Before anything can ask for the emulator. */
       id<BlueBackend> backend = BlueBackendLoad();

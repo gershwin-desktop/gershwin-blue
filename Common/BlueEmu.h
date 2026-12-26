@@ -42,6 +42,14 @@ typedef struct
   uint32_t icon[32 * 32];  /* all transparent when there is none */
 } BlueEmuApp;
 
+/* The pointer the guest wants shown. */
+typedef struct
+{
+  uint32_t serial;       /* changes with the picture or the hot spot */
+  int w, h, hotX, hotY;  /* w is 0 when there is none to show */
+  uint32_t argb[32 * 32];
+} BlueEmuCursor;
+
 /* Starts the emulator for a .sheepvm folder on a thread of its own, once.
    Returns 0 when the thread could not be started. */
 int BlueEmuStart(const char *vmdir);
@@ -105,6 +113,10 @@ typedef struct
 } BlueEmuRange;
 int BlueEmuMemory(BlueEmuRange *out, int max) __attribute__((weak));
 
+/* Optional: copies the guest's pointer into "out"; 0 when the guest has not
+   said. */
+int BlueEmuCursorImage(BlueEmuCursor *out) __attribute__((weak));
+
 /* The same calls as a table, which is how Blue reaches a backend: each one
    is a bundle of its own with an emulator of its own inside. */
 typedef struct
@@ -131,6 +143,7 @@ typedef struct
   int (*Apps)(BlueEmuApp *out, int max);   /* these three too */
   void (*FrontApp)(uint64_t id);
   void (*QuitApp)(uint64_t id);
+  int (*CursorImage)(BlueEmuCursor *out);   /* may be NULL */
 } BlueEmuAPI;
 
 /* What an emulator library exports. */

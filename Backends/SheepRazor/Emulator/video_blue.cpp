@@ -91,6 +91,7 @@ bool VideoInit(void)
 
 	private_data = NULL;
 	video_activated = true;
+	video_cursor_caps = VIDEO_CURSOR_COLOR;
 	canvas.assign((size_t)screenWidth * screenHeight, 0xff000000);
 	seamless::SetPerWindow(true);
 	ADBSetRelMouseMode(false);
@@ -131,7 +132,31 @@ void video_set_gamma(int) {}
 /* Saying yes keeps QuickDraw from drawing the pointer into the frame, where
    it would stick to the windows; the host's own pointer is what shows. */
 bool video_can_change_cursor(void) { return true; }
-void video_set_cursor(void) {}
+/* Written by the emulation thread, read by BlueEmuCursorImage(). */
+static BlueEmuCursor cursor;
+
+void video_set_cursor(void)
+{
+	pthread_mutex_lock(&mutex);
+	const bool shown = MacCursorImage.width > 0 && MacCursorImage.width <= 32
+		&& MacCursorImage.height <= 32;
+	cursor.serial++;
+	cursor.w = shown ? MacCursorImage.width : 0;
+	cursor.h = shown ? MacCursorImage.height : 0;
+	cursor.hotX = MacCursorImage.hot_x;
+	cursor.hotY = MacCursorImage.hot_y;
+	if (shown)
+		memcpy(cursor.argb, MacCursorImage.argb, (size_t)cursor.w * cursor.h * 4);
+	pthread_mutex_unlock(&mutex);
+}
+
+int BlueEmuCursorImage(BlueEmuCursor *out)
+{
+	pthread_mutex_lock(&mutex);
+	*out = cursor;
+	pthread_mutex_unlock(&mutex);
+	return out->serial != 0;
+}
 
 
 /*

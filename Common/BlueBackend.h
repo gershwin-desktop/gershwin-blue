@@ -38,6 +38,9 @@
 - (void) shutDown;
 
 @optional
+/* Asks the guest to shut down and returns at once; its programs may still ask
+   about unsaved work.  Without this, Blue quits through -shutDown alone. */
+- (void) askToShutDown;
 /* Its systems can read the file system of 400K floppies. */
 - (BOOL) readsMFS;
 /* The software library disk its systems need, when it is not "Infinite HD":

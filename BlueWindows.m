@@ -9,6 +9,8 @@
 #import "BlueGuest.h"
 #import "BlueGuestMenus.h"
 #import "BlueKeyboard.h"
+#import "BluePointer.h"
+#import "BlueScroll.h"
 #import "BlueBackends.h"
 
 #include <X11/Xatom.h>
@@ -381,6 +383,7 @@ static void Follow(BlueWindow *window, NSRect was, NSRect is)
 }
 
 @interface BlueWindowView : NSView
+- (NSPoint) guestPointer;
 @property (strong) NSBitmapImageRep *rep;
 /* The picture from before a title bar was pressed. */
 @property (strong) NSBitmapImageRep *before;
@@ -391,6 +394,7 @@ static void Follow(BlueWindow *window, NSRect was, NSRect is)
   NSPoint grabbed;          /* the pointer when a title bar was pressed */
   NSPoint origin;           /* where the window was then */
   BOOL onTitle;
+  CGFloat wheel[2];         /* what the wheel has turned, not yet scrolled */
 }
 
 BLUE_FILES_DROP_METHODS
@@ -502,6 +506,50 @@ BLUE_FILES_DROP_METHODS
 
       [[self window] setFrameOrigin: NSMakePoint(origin.x + now.x - grabbed.x,
                                                  origin.y + now.y - grabbed.y)];
+    }
+}
+
+/* A secondary click is a Control-click, which opens contextual menus. */
+- (void) rightMouseDown: (NSEvent *)event
+{
+  blueEmu->Key(0x36, 1);
+  [self mouseDown: event];
+}
+
+- (void) rightMouseDragged: (NSEvent *)event
+{
+  [self mouseDragged: event];
+}
+
+- (void) rightMouseUp: (NSEvent *)event
+{
+  [self mouseUp: event];
+  blueEmu->Key(0x36, 0);
+}
+
+- (void) scrollWheel: (NSEvent *)event
+{
+  BlueWindow *window = (BlueWindow *)[self window];
+  CGFloat turned[2] = { [event deltaY], [event deltaX] };
+  NSRect content;
+
+  if (window->floating || !ReadContent(window->address, &content))
+    {
+      return;
+    }
+  for (int way = 0; way < 2; way++)
+    {
+      wheel[way] += turned[way];
+      /* A notch is one step, and scrolls a few lines. */
+      int lines = MAX(-9, MIN(9, (int)(3 * wheel[way])));
+
+      if (lines != 0)
+        {
+          wheel[way] = 0;
+          BringToFront(window);
+          BlueScroll(window->address, content, [self guestPointer], way == 1,
+                     lines);
+        }
     }
 }
 
@@ -675,6 +723,7 @@ BLUE_FILES_DROP_METHODS
     }
   [windows removeAllObjects];
   count = 0;
+  BluePointerStop();
 }
 
 /*
@@ -724,6 +773,31 @@ BLUE_FILES_DROP_METHODS
   return window;
 }
 
+/* Where on the guest screen the pointer is, when it is over one of these
+   windows with no button down; else (-1, -1). */
+- (NSPoint) hovered
+{
+  Window root, child = None;
+  int rx, ry, x, y;
+  unsigned mask = 0;
+
+  XQueryPointer(dpy, DefaultRootWindow(dpy), &root, &child, &rx, &ry, &x, &y,
+                &mask);
+  if (child != None && !(mask & (Button1Mask | Button3Mask)))
+    {
+      for (BlueWindow *window in [windows allValues])
+        {
+          if (TopLevel((Window)(uintptr_t)[window windowRef]) == child)
+            {
+              BlueWindowView *view = [window contentView];
+
+              return [view guestPointer];
+            }
+        }
+    }
+  return NSMakePoint(-1, -1);
+}
+
 - (void) windowsTick: (NSTimer *)tick
 {
   BlueEmuWindow list[MAX_WINDOWS];
@@ -733,6 +807,7 @@ BLUE_FILES_DROP_METHODS
                   boolForKey: BlueNativeFramesDefault];
 
   [self followActive];
+  BluePointerTick([self hovered]);
   if (wanted != nil)
     {
       NSTimeInterval waited = [NSDate timeIntervalSinceReferenceDate] - asked;

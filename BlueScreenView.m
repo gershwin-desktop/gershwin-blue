@@ -111,4 +111,22 @@ BLUE_FILES_DROP_METHODS
   [self point: event];
   blueEmu->MouseButton(0);
 }
+
+/* A secondary click is a Control-click, which opens contextual menus. */
+- (void) rightMouseDown: (NSEvent *)event
+{
+  blueEmu->Key(0x36, 1);
+  [self mouseDown: event];
+}
+
+- (void) rightMouseDragged: (NSEvent *)event
+{
+  [self mouseDragged: event];
+}
+
+- (void) rightMouseUp: (NSEvent *)event
+{
+  [self mouseUp: event];
+  blueEmu->Key(0x36, 0);
+}
 @end
