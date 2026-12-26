@@ -190,6 +190,12 @@ NSBitmapImageRep *BlueGuestImage(const uint32_t *pixels, int w, int h,
   return Image(pixels, w, w, h, x, y, BlueScale());
 }
 
+NSBitmapImageRep *BlueGuestImagePart(const uint32_t *pixels, int stride,
+                                     int w, int h, int x, int y)
+{
+  return Image(pixels, stride, w, h, x, y, BlueScale());
+}
+
 static NSBitmapImageRep *Crop(NSRect r, CGFloat scale)
 {
   NSBitmapImageRep *rep = nil;

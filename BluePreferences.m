@@ -39,7 +39,10 @@ NSString * const BlueMenuBarGershwin = @"native";
 {
   NSArray *systems = BlueBackendSystems([_delegate backend]);
   BOOL several = [BlueBackendNames() count] > 1;
-  CGFloat height = 132 + (several ? 32 : 0) + ([systems count] > 1 ? 32 : 0);
+  /* A guest shown whole has no windows to frame. */
+  BOOL frames = ![_delegate wholeScreen];
+  CGFloat height = 132 + (several ? 32 : 0) + ([systems count] > 1 ? 32 : 0)
+    + (frames ? 28 : 0);
 
   window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 340, height)
                                        styleMask: NSTitledWindowMask
@@ -76,6 +79,21 @@ NSString * const BlueMenuBarGershwin = @"native";
       [system setTarget: self];
       [system setAction: @selector(system:)];
       [[window contentView] addSubview: system];
+    }
+
+  if (frames)
+    {
+      NSButton *native = [[NSButton alloc]
+        initWithFrame: NSMakeRect(115, height - 34, 205, 24)];
+
+      [native setButtonType: NSSwitchButton];
+      [native setTitle: @"Gershwin window frames"];
+      [native setState: [[NSUserDefaults standardUserDefaults]
+                          boolForKey: BlueNativeFramesDefault]
+                          ? NSOnState : NSOffState];
+      [native setTarget: self];
+      [native setAction: @selector(frames:)];
+      [[window contentView] addSubview: native];
     }
 
   /* Only when there is a choice of backends to build into Blue. */
@@ -181,6 +199,13 @@ NSString * const BlueMenuBarGershwin = @"native";
   [[NSUserDefaults standardUserDefaults]
     setObject: [sender titleOfSelectedItem]
        forKey: BlueSystemDefault([_delegate backend])];
+}
+
+- (void) frames: (id)sender
+{
+  [[NSUserDefaults standardUserDefaults]
+    setBool: [sender state] == NSOnState
+     forKey: BlueNativeFramesDefault];
 }
 
 - (void) suspend: (id)sender

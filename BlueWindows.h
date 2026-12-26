@@ -6,6 +6,9 @@
 
 #import <AppKit/AppKit.h>
 
+/* Whether document windows get a Gershwin frame instead of the Mac's. */
+extern NSString * const BlueNativeFramesDefault;
+
 /* One Gershwin window for each window the Mac has on screen, in the Mac's
    order, at the Mac's place. */
 @interface BlueWindows : NSObject

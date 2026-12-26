@@ -29,6 +29,65 @@ static uint32_t moved;
 static NSRect stale;
 static NSTimeInterval settle;
 
+NSString * const BlueNativeFramesDefault = @"BlueNativeFrames";
+
+/* Where the Mac's WindowRecord keeps what the list of windows leaves out. */
+enum { WRGoAway = 0x70, WRZoom = 0x71, WRContRgn = 0x76 };
+
+/* The part of the Mac screen a window's content covers. */
+static BOOL ReadContent(uint32_t address, NSRect *content)
+{
+  uint32_t handle = BlueGuestRead(address + WRContRgn, 4) & 0x7fffffff;
+  uint32_t region = handle ? BlueGuestRead(handle, 4) & 0x7fffffff : 0;
+
+  if (region == 0)
+    {
+      return NO;
+    }
+  int top = (int16_t)BlueGuestRead(region + 2, 2);
+  int left = (int16_t)BlueGuestRead(region + 4, 2);
+  int bottom = (int16_t)BlueGuestRead(region + 6, 2);
+  int right = (int16_t)BlueGuestRead(region + 8, 2);
+
+  *content = NSMakeRect(left, top, right - left, bottom - top);
+  return right > left && bottom > top;
+}
+
+static BOOL ButtonHeld(void)
+{
+  Window root, child;
+  int rx, ry, x, y;
+  unsigned mask = 0;
+
+  XQueryPointer(dpy, DefaultRootWindow(dpy), &root, &child, &rx, &ry, &x, &y,
+                &mask);
+  return (mask & Button1Mask) != 0;
+}
+
+/* The window the root window holds: a framed window's frame, else itself. */
+static Window TopLevel(Window w)
+{
+  for (;;)
+    {
+      Window root, parent = None, *children = NULL;
+      unsigned n = 0;
+
+      if (!XQueryTree(dpy, w, &root, &parent, &children, &n))
+        {
+          return w;
+        }
+      if (children)
+        {
+          XFree(children);
+        }
+      if (parent == root || parent == None)
+        {
+          return w;
+        }
+      w = parent;
+    }
+}
+
 NSUInteger BlueWindowsCount(void)
 {
   return count;
@@ -177,7 +236,19 @@ static BOOL PanelOpen(void)
   BOOL floating;
   BOOL dragged;    /* the button is down in it, so it stays where it is put */
   NSRect reported; /* where the Mac last said it is */
+
+  /* With a Gershwin frame, which shows the content alone: */
+  BOOL framed, zoomable;
+  NSRect outer, part;    /* the Mac window and its content, on the Mac screen */
+  NSRect wanted;         /* where the Mac has the content, in host pixels */
+  NSRect seen;           /* where the window manager then put it */
+  NSTimeInterval setAt;  /* when it was last placed; 0 once that is over */
+  BOOL adjusting;        /* being moved or resized by its frame */
+  NSTimeInterval closing; /* when its close button was pressed */
+  NSTimeInterval made;    /* when this one was made */
 }
+/* The close button of the frame. */
+@property (copy) void (^closeAsked)(void);
 @end
 
 @implementation BlueWindow
@@ -190,6 +261,15 @@ static BOOL PanelOpen(void)
 - (BOOL) canBecomeMainWindow
 {
   return YES;
+}
+
+/* The Mac closes its window, after asking what it has to. */
+- (void) performClose: (id)sender
+{
+  if (_closeAsked)
+    {
+      _closeAsked();
+    }
 }
 
 /* Command keys are the Mac's, not Blue's menu's. */
@@ -214,6 +294,90 @@ static BOOL PanelOpen(void)
   [super sendEvent: event];
 }
 @end
+
+static void BringToFront(BlueWindow *window)
+{
+  if (!IsInFront(window->address))
+    {
+      blueEmu->SelectWindow(window->address, window->layer);
+      for (int i = 0; i < 20 && !IsInFront(window->address); i++)
+        {
+          usleep(30000);
+        }
+    }
+}
+
+/* Presses at "from" on the Mac screen and lets go at "to". */
+static void GuestDrag(NSPoint from, NSPoint to)
+{
+  BlueGuestPress(from.x, from.y);
+  usleep(100000);
+  if (!NSEqualPoints(from, to))
+    {
+      blueEmu->MouseMove((from.x + to.x) / 2, (from.y + to.y) / 2);
+      usleep(60000);
+      blueEmu->MouseMove(to.x, to.y);
+      usleep(100000);
+    }
+  blueEmu->MouseButton(0);
+}
+
+/* The boxes of the Mac's title bar, which the frame's buttons press.  They
+   sit elsewhere before the Appearance Manager's look of Mac OS 8. */
+static NSPoint TitleBox(BlueWindow *window, BOOL zoom)
+{
+  BOOL platinum = BlueGuestRead(0x15a, 2) >= 0x0800;   /* SysVersion */
+  CGFloat y = floor((NSMinY(window->outer) + NSMinY(window->part)) / 2);
+
+  if (zoom)
+    {
+      return NSMakePoint(NSMaxX(window->outer) - (platinum ? 31 : 14), y);
+    }
+  return NSMakePoint(NSMinX(window->outer) + (platinum ? 10 : 14), y);
+}
+
+static void ClickTitleBox(BlueWindow *window, BOOL zoom)
+{
+  BringToFront(window);
+  GuestDrag(TitleBox(window, zoom), TitleBox(window, zoom));
+}
+
+/*
+ * Makes the Mac do to its window what was done to the Gershwin one, "was" and
+ * "is" being its content in host pixels before and after.
+ */
+static void Follow(BlueWindow *window, NSRect was, NSRect is)
+{
+  CGFloat scale = BlueScale();
+  CGFloat dx = round((NSMinX(is) - NSMinX(was)) / scale);
+  CGFloat dy = round((NSMaxY(was) - NSMaxY(is)) / scale);
+  CGFloat dw = round((NSWidth(is) - NSWidth(was)) / scale);
+  CGFloat dh = round((NSHeight(is) - NSHeight(was)) / scale);
+
+  if (dx == 0 && dy == 0 && (dw == 0 && dh == 0))
+    {
+      return;
+    }
+  BringToFront(window);
+  if (dx || dy)
+    {
+      NSPoint title = NSMakePoint(floor(NSMidX(window->outer)),
+                                  NSMinY(window->outer) + 4);
+
+      GuestDrag(title, NSMakePoint(title.x + dx, title.y + dy));
+      usleep(150000);
+    }
+  if ((dw || dh) && window->zoomable)
+    {
+      NSPoint grow = NSMakePoint(NSMaxX(window->part) - 7 + dx,
+                                 NSMaxY(window->part) - 7 + dy);
+
+      GuestDrag(grow, NSMakePoint(grow.x + dw, grow.y + dh));
+    }
+  moved = window->address;
+  stale = window->reported;
+  settle = [NSDate timeIntervalSinceReferenceDate] + 0.5;
+}
 
 @interface BlueWindowView : NSView
 @property (strong) NSBitmapImageRep *rep;
@@ -254,19 +418,12 @@ BLUE_FILES_DROP_METHODS
 
   [NSApp activateIgnoringOtherApps: YES];
   [window makeKeyAndOrderFront: nil];
-  if (!IsInFront(window->address))
-    {
-      /* Another Mac window may cover this spot, so wait for the Mac. */
-      blueEmu->SelectWindow(window->address, window->layer);
-      for (int i = 0; i < 20 && !IsInFront(window->address); i++)
-        {
-          usleep(30000);
-        }
-    }
+  /* Another Mac window may cover this spot, so wait for the Mac. */
+  BringToFront(window);
   window->dragged = YES;
   grabbed = [NSEvent mouseLocation];
   origin = [window frame].origin;
-  onTitle = p.y < window->contentTop;
+  onTitle = !window->framed && p.y < window->contentTop;
   if (onTitle)
     {
       for (NSWindow *other in [NSApp windows])
@@ -350,6 +507,9 @@ BLUE_FILES_DROP_METHODS
   BOOL activeOurs;                  /* and whether it was one of these */
   NSString *wanted;                 /* a program to raise, once in front */
   NSTimeInterval asked, raised;
+  /* What the Mac is to be asked once its windows are no longer locked. */
+  NSMutableArray *asks;
+  NSTimeInterval mapped;            /* when a framed window was last made */
 }
 
 - (void) start
@@ -359,6 +519,7 @@ BLUE_FILES_DROP_METHODS
       dpy = XOpenDisplay(NULL);
     }
   windows = [[NSMutableDictionary alloc] init];
+  asks = [[NSMutableArray alloc] init];
   order = @[];
   [[NSNotificationCenter defaultCenter] addObserver: self
     selector: @selector(activated:)
@@ -419,7 +580,11 @@ BLUE_FILES_DROP_METHODS
   active = now;
   activeOurs = picked != nil;
   /* When one of ours has closed, which comes next is the Mac's choice. */
+  /* Nor when the window manager has focused a frame it has just put up:
+     that is nobody's pick, and could put a window over the Mac's dialog. */
   if (!closed && wanted == nil && picked != nil && !picked->floating
+      && !(picked->framed
+           && [NSDate timeIntervalSinceReferenceDate] - picked->made < 1)
       && !IsInFront(picked->address))
     {
       blueEmu->SelectWindow(picked->address, picked->layer);
@@ -480,14 +645,41 @@ BLUE_FILES_DROP_METHODS
   count = 0;
 }
 
-- (BlueWindow *) newWindow: (NSRect)frame
+/*
+ * A borderless window shows the Mac window whole; one with a Gershwin frame,
+ * its content.  Like the Mac's, it can be resized if it can be zoomed: the
+ * Mac's record does not say which windows can.
+ */
+- (BlueWindow *) newWindow: (NSRect)frame framed: (BOOL)framed
+                  zoomable: (BOOL)zoomable
 {
+  NSUInteger style = !framed ? NSBorderlessWindowMask
+    : NSTitledWindowMask | NSClosableWindowMask
+      | (zoomable ? NSResizableWindowMask : 0);
   BlueWindow *window = [[BlueWindow alloc] initWithContentRect: frame
-    styleMask: NSBorderlessWindowMask
+    styleMask: style
       backing: NSBackingStoreBuffered defer: NO];
   BlueWindowView *view = [[BlueWindowView alloc]
     initWithFrame: NSMakeRect(0, 0, NSWidth(frame), NSHeight(frame))];
 
+  window->framed = framed;
+  window->made = [NSDate timeIntervalSinceReferenceDate];
+  window->zoomable = zoomable;
+  if (framed)
+    {
+      __weak BlueWindow *asked = window;
+
+      [window setCloseAsked: ^{
+        BlueWindow *w = asked;
+
+        if (w)
+          {
+            w->closing = [NSDate timeIntervalSinceReferenceDate];
+            ClickTitleBox(w, NO);
+          }
+      }];
+      [view setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
+    }
   [window setReleasedWhenClosed: NO];
   [window setOpaque: NO];
   [window setBackgroundColor: [NSColor clearColor]];
@@ -505,6 +697,8 @@ BLUE_FILES_DROP_METHODS
   BlueEmuWindow list[MAX_WINDOWS];
   NSMutableArray *now = [NSMutableArray array];
   BOOL added = NO;
+  BOOL native = [[NSUserDefaults standardUserDefaults]
+                  boolForKey: BlueNativeFramesDefault];
 
   [self followActive];
   if (wanted != nil)
@@ -559,11 +753,40 @@ BLUE_FILES_DROP_METHODS
       NSNumber *key = @(list[i].address);
       NSRect frame = BlueHostFrame(NSMakeRect(list[i].x, list[i].y, w, h));
       BlueWindow *window = [windows objectForKey: key];
+      /* A window with a close box is framed; dialogs, palettes and windows
+         of other shapes keep the Mac's look. */
+      NSRect part = NSMakeRect(list[i].x, list[i].y, w, h), content;
+      BOOL framed = native && !list[i].floating
+        && list[i].contentTop - list[i].y >= 12
+        && BlueGuestRead(list[i].address + WRGoAway, 1) != 0
+        && ReadContent(list[i].address, &content)
+        && NSContainsRect(part, content);
+      BOOL zoomable = framed
+        && BlueGuestRead(list[i].address + WRZoom, 1) != 0;
+
+      /* A window still here a while after its close button was pressed is
+         one the Mac is asking about.  The window manager would offer to force
+         quit Blue for that, unless it is given a new window. */
+      BOOL refused = window != nil && window->closing
+        && [NSDate timeIntervalSinceReferenceDate] - window->closing > 1.5;
+
+      if (window != nil && (refused || window->framed != framed
+                            || window->zoomable != zoomable))
+        {
+          [window close];
+          [windows removeObjectForKey: key];
+          window = nil;
+        }
       BOOL fresh = window == nil;
 
+      if (framed)
+        {
+          part = content;
+        }
       if (fresh)
         {
-          window = [self newWindow: frame];
+          window = [self newWindow: framed ? BlueHostFrame(part) : frame
+                            framed: framed zoomable: zoomable];
           window->address = list[i].address;
           window->layer = list[i].layer;
           [windows setObject: window forKey: key];
@@ -571,7 +794,7 @@ BLUE_FILES_DROP_METHODS
         }
       window->contentTop = list[i].contentTop;
       /* Palettes float above their documents and are not switched to. */
-      if (fresh || window->floating != list[i].floating)
+      if (!framed && (fresh || window->floating != list[i].floating))
         {
           SetListed(window, !list[i].floating);
         }
@@ -584,8 +807,18 @@ BLUE_FILES_DROP_METHODS
         {
           [window setTitle: @"Untitled"];
         }
-      if (!window->dragged && !(settle && window->address == moved)
-          && !NSEqualRects([window frame], frame))
+      window->outer = NSMakeRect(list[i].x, list[i].y, w, h);
+      if (!NSEqualRects(window->part, part))
+        {
+          window->part = part;
+          window->version = version - 1;
+        }
+      if (framed)
+        {
+          [self place: window];
+        }
+      else if (!window->dragged && !(settle && window->address == moved)
+               && !NSEqualRects([window frame], frame))
         {
           [window setFrame: frame display: NO];
           window->version = version - 1;
@@ -596,12 +829,23 @@ BLUE_FILES_DROP_METHODS
           && (!(moving || settle) || [view rep] == nil))
         {
           window->version = version;
-          [view setRep: BlueGuestImage(pixels, w, h, list[i].x, list[i].y)];
+          [view setRep: BlueGuestImagePart(
+            pixels + (int)(NSMinY(part) - list[i].y) * w
+              + (int)(NSMinX(part) - list[i].x),
+            w, NSWidth(part), NSHeight(part), NSMinX(part), NSMinY(part))];
           [view setNeedsDisplay: YES];
         }
       [now addObject: key];
     }
   blueEmu->Unlock();
+  /* These take a moment, so the timer may come round meanwhile. */
+  NSArray *asked = [asks copy];
+
+  [asks removeAllObjects];
+  for (void (^ask)(void) in asked)
+    {
+      ask();
+    }
 
   for (NSNumber *key in [windows allKeys])
     {
@@ -612,16 +856,111 @@ BLUE_FILES_DROP_METHODS
         }
     }
   count = [now count];
+  /* The window manager maps a framed window in its own time, over those
+     raised since: put the Mac's order back once it has. */
+  if (added && native)
+    {
+      mapped = [NSDate timeIntervalSinceReferenceDate];
+    }
   if (clicked && [NSDate timeIntervalSinceReferenceDate] - clicked > 0.3)
     {
       clicked = 0;
       order = nil;
     }
-  if (![now isEqual: order])
+  /* "added" also when one was made anew, in the same place in the order. */
+  if (added || ![now isEqual: order])
     {
       [self restack: now raise: (added || [NSApp isActive]) && !PanelOpen()
                     all: NO];
       order = now;
+    }
+  if (mapped && [NSDate timeIntervalSinceReferenceDate] - mapped > 0.6)
+    {
+      mapped = 0;
+      if (!PanelOpen())
+        {
+          [self restack: now raise: YES all: NO];
+        }
+    }
+}
+
+/*
+ * Keeps a framed window where the Mac has its content, unless its frame was
+ * used to move or resize it: then the Mac window follows.
+ */
+- (void) place: (BlueWindow *)window
+{
+  NSTimeInterval time = [NSDate timeIntervalSinceReferenceDate];
+  NSRect want = BlueHostFrame(window->part);
+  NSRect have = [window contentRectForFrameRect: [window frame]];
+  BOOL held = ButtonHeld();
+
+  if (window->adjusting)
+    {
+      if (!held)
+        {
+          window->adjusting = NO;
+          NSRect was = window->seen;
+
+          [asks addObject: ^{ Follow(window, was, have); }];
+          /* Back to the Mac's idea of it, once it has had time to act. */
+          window->wanted = NSZeroRect;
+          window->setAt = 0;
+          window->seen = have;
+        }
+      return;
+    }
+  if (settle && window->address == moved)
+    {
+      return;
+    }
+  if (!NSEqualRects(want, window->wanted))
+    {
+      if (!held || NSIsEmptyRect(window->wanted))
+        {
+          window->wanted = want;
+          window->setAt = time;
+          window->seen = want;
+          [window setFrame: [window frameRectForContentRect: want] display: NO];
+        }
+    }
+  else if (window->setAt && time - window->setAt < 0.7)
+    {
+      window->seen = have;
+    }
+  else if (window->setAt)
+    {
+      window->setAt = 0;
+      window->seen = have;
+      /* The window manager put it elsewhere, clear of the menu bar say. */
+      if (!NSEqualPoints(have.origin, want.origin))
+        {
+          NSRect there = NSMakeRect(have.origin.x, have.origin.y,
+                                    want.size.width, want.size.height);
+
+          /* Not for one behind, where asking would bring it forward, over
+             the Mac's dialog say. */
+          [asks addObject: ^{
+            if (IsInFront(window->address))
+              {
+                Follow(window, want, there);
+              }
+          }];
+        }
+    }
+  else if (!NSEqualRects(have, window->seen))
+    {
+      if (held)
+        {
+          window->adjusting = YES;
+        }
+      else if (window->zoomable && !NSEqualSizes(have.size, window->seen.size))
+        {
+          /* The frame's zoom button; the Mac has its own idea of the size. */
+          [asks addObject: ^{ ClickTitleBox(window, YES); }];
+          window->seen = have;
+          window->wanted = NSZeroRect;
+        }
     }
 }
 
@@ -643,8 +982,13 @@ BLUE_FILES_DROP_METHODS
   for (NSNumber *address in [now reverseObjectEnumerator])
     {
       BlueWindow *window = [windows objectForKey: address];
-      Window w = window ? (Window)(uintptr_t)[window windowRef] : None;
+      Window w = window ? TopLevel((Window)(uintptr_t)[window windowRef]) : None;
 
+      if ([window isMiniaturized])
+        {
+          kept++;
+          continue;
+        }
       if (w == None || ![window isVisible])
         {
           break;
@@ -692,14 +1036,16 @@ BLUE_FILES_DROP_METHODS
 
       /* Activating may call back here with the order from before, which can
          name windows that have since closed. */
-      if (window == nil)
+      /* One in the Dock stays there, until the Dock icon asks for all. */
+      if (window == nil || (!all && [window isMiniaturized]))
         {
           continue;
         }
       if ((raise && !stays) || ![window isVisible])
         {
           [window orderFront: nil];
-          RaiseBelowDock(dpy, (Window)(uintptr_t)[window windowRef], dock);
+          RaiseBelowDock(dpy, TopLevel((Window)(uintptr_t)[window windowRef]),
+                         dock);
         }
       if (!window->floating && IsInFront([address unsignedIntValue]))
         {

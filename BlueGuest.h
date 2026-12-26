@@ -11,6 +11,9 @@
 /* How many host pixels one Mac pixel takes each way: GSScaleFactor as it was
    when Blue started, as the Mac's screen is sized for it then. */
 CGFloat BlueScale(void);
+/* BlueGuestImage() of part of a picture whose rows are "stride" pixels. */
+NSBitmapImageRep *BlueGuestImagePart(const uint32_t *pixels, int stride,
+                                     int w, int h, int x, int y);
 /* The window frame, in host pixels, that shows this part of the Mac screen. */
 NSRect BlueHostFrame(NSRect guestRect);
 
