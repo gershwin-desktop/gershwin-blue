@@ -11,9 +11,13 @@ common=$(cd "$top/../../Common" && pwd)
 out=$top/obj-emulator
 lib=$out/libSheepRazor.so
 
+# A fresh clone does not have the submodule yet.  One that is there is left at
+# whatever version it has been moved to.
 if [ ! -f "$top/SheepRazor/SheepRazor/src/Unix/autogen.sh" ]; then
-    echo "SheepRazor is missing: run  git submodule update --init" >&2
-    exit 1
+    git -C "$top" submodule update --init SheepRazor || {
+        echo "SheepRazor is missing and could not be fetched" >&2
+        exit 1
+    }
 fi
 
 stamp=$(cd "$top" && { git -C SheepRazor rev-parse HEAD 2>/dev/null || true

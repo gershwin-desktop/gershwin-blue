@@ -5,9 +5,11 @@ system beside native ones. It is an early prototype.
 
 ## Building
 
-    git submodule update --init
     make
-    make install
+    sudo make install
+
+The one `GNUmakefile` at the top builds everything, fetching each backend's
+submodule the first time.
 
 This needs GNUstep Make, AppKit, Xlib, ALSA (`libasound2-dev`), autoconf and
 a C++ compiler.
@@ -15,11 +17,9 @@ a C++ compiler.
 ## Backends
 
 What runs the environment is a backend: a bundle of its own inside
-`Blue.app/Resources/Backends`. Choose which to build with `BACKENDS`:
-
-    make BACKENDS="SheepRazor"
-
-That is also the default. Each name is a directory in `Backends/`.
+`Blue.app/Resources/Backends`. Which ones are built is set by the `BACKENDS`
+line in `GNUmakefile`, and only SheepRazor is by default. Each name is a
+directory in `Backends/`, with a `GNUmakefile` that builds `<name>.backend`.
 
 | Backend | Guests | Emulator |
 | --- | --- | --- |

@@ -1,7 +1,20 @@
-include $(GNUSTEP_MAKEFILES)/common.make
+# Builds all of Blue: the application, each backend asked for below, and that
+# backend's emulator with its submodule and patches.
 
 # Which backends to build into Blue, each a directory in Backends/.
 BACKENDS ?= SheepRazor
+
+# sudo drops GNUSTEP_MAKEFILES.
+ifeq ($(GNUSTEP_MAKEFILES),)
+GNUSTEP_MAKEFILES := $(shell gnustep-config --variable=GNUSTEP_MAKEFILES 2>/dev/null)
+endif
+ifeq ($(GNUSTEP_MAKEFILES),)
+GNUSTEP_MAKEFILES := /System/Library/Makefiles
+endif
+export GNUSTEP_MAKEFILES
+GNUSTEP_INSTALLATION_DOMAIN = SYSTEM
+
+include $(GNUSTEP_MAKEFILES)/common.make
 
 APP_NAME = Blue
 Blue_OBJC_FILES = main.m BlueBackends.m BlueGuest.m BlueGuestMenus.m \
