@@ -207,6 +207,50 @@ static void Vanish(NSWindow *w)
   return item;
 }
 
+static void Line(NSMenu *menu)
+{
+  if ([menu numberOfItems] > 0
+      && ![(NSMenuItem *)[menu itemAtIndex: [menu numberOfItems] - 1] isSeparatorItem])
+    {
+      [menu addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
+    }
+}
+
+/* Control Panels and the Chooser, which the Mac has in its Apple menu, go in
+   Blue's own menu, above the items for the menu bar and quitting. */
+- (void) addSystemItemsTo: (NSMenu *)blue
+{
+  NSInteger at = [blue numberOfItems] - 2;
+
+  for (NSDictionary *d in menus)
+    {
+      if (![[d objectForKey: @"title"] isEqualToString: @"\x14"])
+        {
+          continue;
+        }
+
+      unsigned n = 0;
+
+      for (NSDictionary *i in [d objectForKey: @"items"])
+        {
+          NSString *title = [i objectForKey: @"title"];
+
+          n++;
+          if ([title hasPrefix: @"Control Panels"] || [title hasPrefix: @"Chooser"])
+            {
+              /* Choosing the folder opens it, submenu or not. */
+              NSMenuItem *item = [self addItem: i number: n of: d
+                                          left: [d objectForKey: @"left"]
+                                            to: blue title: title];
+
+              [item setEnabled: YES];
+              [blue removeItem: item];
+              [blue insertItem: item atIndex: at++];
+            }
+        }
+    }
+}
+
 /*
  * The front application's own menu, as the other menu bar's Apple menu and
  * File menu have it: what the application put above the Apple menu's first
@@ -215,7 +259,7 @@ static void Vanish(NSWindow *w)
 - (NSMenu *) applicationMenu: (NSString *)name quit: (NSDictionary **)quit
 {
   NSMenu *menu = [[NSMenu alloc] initWithTitle: name];
-  NSDictionary *apple = nil, *file = nil, *item = nil;
+  NSDictionary *apple = nil, *applications = nil, *file = nil, *item = nil;
   unsigned number = 0;
 
   [menu setAutoenablesItems: NO];
@@ -224,6 +268,10 @@ static void Vanish(NSWindow *w)
       if ([[d objectForKey: @"title"] isEqualToString: @"\x14"])
         {
           apple = d;
+        }
+      if ([[d objectForKey: @"id"] intValue] == -16489)
+        {
+          applications = d;
         }
     }
 
@@ -247,6 +295,23 @@ static void Vanish(NSWindow *w)
         }
     }
 
+  /* Hide, Hide Others and Show All, which the Mac has in its Application menu,
+     before the list of applications. */
+  Line(menu);
+  unsigned place = 0;
+
+  for (NSDictionary *i in [applications objectForKey: @"items"])
+    {
+      place++;
+      if ([[i objectForKey: @"title"] hasPrefix: @"-"])
+        {
+          break;
+        }
+      [self addItem: i number: place of: applications
+               left: [applications objectForKey: @"left"]
+                 to: menu title: [i objectForKey: @"title"]];
+    }
+
   /* Quit is the Command-Q item, whatever the application calls it. */
   for (NSDictionary *d in menus)
     {
@@ -267,10 +332,7 @@ static void Vanish(NSWindow *w)
     }
   if (item)
     {
-      if ([menu numberOfItems] > 0)
-        {
-          [menu addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
-        }
+      Line(menu);
       [self addItem: item number: number of: file left: [file objectForKey: @"left"]
                  to: menu title: [@"Quit " stringByAppendingString: name]];
       *quit = @{ @"menu": [file objectForKey: @"id"], @"item": @(number) };
@@ -340,6 +402,7 @@ static void Vanish(NSWindow *w)
   NSMenu *main = [self mainMenu];
   NSDictionary *quit = nil;
 
+  [self addSystemItemsTo: (NSMenu *)[[main itemAtIndex: 0] submenu]];
   if (name)
     {
       NSMenu *app = [self applicationMenu: name quit: &quit];
@@ -357,7 +420,7 @@ static void Vanish(NSWindow *w)
       NSDictionary *d = [menus objectAtIndex: m];
       NSString *title = [d objectForKey: @"title"];
 
-      /* The Application menu (negative id) has no place here. */
+      /* The Application menu (negative id) has its place above. */
       if ([[d objectForKey: @"id"] intValue] < 0 && [[d objectForKey: @"id"] intValue] != -16490)
         {
           continue;
