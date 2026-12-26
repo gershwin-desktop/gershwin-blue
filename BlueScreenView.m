@@ -89,6 +89,11 @@ BLUE_FILES_DROP_METHODS
   blueEmu->MouseMove(p.x, p.y);
 }
 
+- (void) mouseMoved: (NSEvent *)event
+{
+  [self point: event];
+}
+
 - (void) mouseDown: (NSEvent *)event
 {
   NSPoint p = [self guestPoint: event];

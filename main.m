@@ -157,10 +157,26 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
 
       /* The screen's size is in pixels, a window's content in points. */
       CGFloat part = 0.75 / BlueScale();
+      NSSize size = NSMakeSize(host.width * part, host.height * part);
+      int width = 0, height = 0;
+
+      /* A guest shown whole may have a size of its own: show it as it is,
+         smaller only when the host's screen cannot hold it. */
+      if ([self wholeScreen])
+        {
+          blueEmu->Lock();
+          if (blueEmu->Screen(&width, &height) != NULL && width > 0)
+            {
+              CGFloat fit = MIN(1.0, MIN(0.9 * host.width / BlueScale() / width,
+                                         0.9 * host.height / BlueScale() / height));
+
+              size = NSMakeSize(floor(width * fit), floor(height * fit));
+            }
+          blueEmu->Unlock();
+        }
 
       screenWindow = [[NSWindow alloc]
-        initWithContentRect: NSMakeRect(0, 0, host.width * part,
-                                        host.height * part)
+        initWithContentRect: NSMakeRect(0, 0, size.width, size.height)
                   styleMask: NSTitledWindowMask | NSClosableWindowMask
                     backing: NSBackingStoreBuffered
                       defer: NO];
@@ -169,6 +185,12 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
       BlueScreenView *view = [[BlueScreenView alloc]
         initWithFrame: [[screenWindow contentView] bounds]];
       [screenWindow setContentView: view];
+      if ([self wholeScreen])
+        {
+          /* Its pointer follows the host's without a button down. */
+          [screenWindow setAcceptsMouseMovedEvents: YES];
+          [screenWindow makeFirstResponder: view];
+        }
       [screenWindow center];
       [view start];
     }
