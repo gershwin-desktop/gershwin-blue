@@ -23,6 +23,8 @@ extern NSString * const BlueInfiniteHDDefault;
    file system.  Every drive starts empty. */
 - (instancetype) initWithFolder: (NSString *)folder readsMFS: (BOOL)reads;
 - (NSArray *) drives;
+/* The folder of the disk caches. */
+- (NSString *) caches;
 
 /* The CDs and floppies on offer, as dictionaries with "title" and
    "category", from the copy on this computer if it is less than a day old.

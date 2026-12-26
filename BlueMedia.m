@@ -312,6 +312,11 @@ static NSString *MainScript(NSString **base)
   return self;
 }
 
+- (NSString *) caches
+{
+  return [self path: @"cache"];
+}
+
 - (NSArray *) drives
 {
   NSMutableArray *drives = [NSMutableArray array];
@@ -345,6 +350,15 @@ static NSString *MainScript(NSString **base)
 
 static NSString *CacheName(NSDictionary *item)
 {
+  /* An item from another collection names its own. */
+  if ([item objectForKey: @"cache"])
+    {
+      return [item objectForKey: @"cache"];
+    }
+  if ([item objectForKey: @"type"])
+    {
+      return nil;
+    }
   return [NSString stringWithFormat: @"%@-%@",
     [[item objectForKey: @"title"]
       stringByReplacingOccurrencesOfString: @"/" withString: @"-"],
@@ -353,7 +367,9 @@ static NSString *CacheName(NSDictionary *item)
 
 - (NSString *) driveHolding: (NSDictionary *)item
 {
-  return [self driveCaching: item ? CacheName(item) : [self libraryName]];
+  NSString *cache = item ? CacheName(item) : [self libraryName];
+
+  return cache ? [self driveCaching: cache] : nil;
 }
 
 /* Saves fetching again what an earlier version of the library disk has. */
@@ -446,7 +462,7 @@ static NSString *CacheName(NSDictionary *item)
       return @"That disk is already in a drive.";
     }
   [keys setObject: url forKey: @"url"];
-  for (NSString *k in @[ @"sector", @"offset", @"length" ])
+  for (NSString *k in @[ @"sector", @"offset", @"length", @"md5" ])
     {
       if ([item objectForKey: k])
         {

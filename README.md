@@ -71,6 +71,12 @@ disks from a third-party web archive into the environment while it runs:
 - CDs and floppies from the archive's catalog. A disk's window opens when it
   has been mounted; **Eject** takes it out, as unticking does Infinite HD.
 
+The library also lists collections on archive.org, chosen at its top:
+shareware CDs, read in pieces like the rest, and the Garden collections. A file
+there that cannot be read in pieces is downloaded whole after asking; a disk
+image inside it is inserted, and anything else is left in the shared folder.
+None of it has been checked, for rights or otherwise.
+
 Disks are not downloaded whole by themselves. What the environment reads is
 fetched as it goes and kept in a sparse file in `media/cache` in the backend's
 folder, to be used again the next time; Blue deletes none of it on its own.

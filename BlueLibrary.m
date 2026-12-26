@@ -7,9 +7,12 @@
 #import "BlueLibrary.h"
 
 #import "BlueBackends.h"
+#import "BlueCollections.h"
+#import "BlueFiles.h"
 #import "BlueWindows.h"
 
 static NSString * const AskedDefault = @"BlueLibraryAllowed";
+static NSString * const ArchiveDefault = @"BlueArchiveAllowed";
 
 static uint32_t Peek(uint32_t address, int bytes)
 {
@@ -82,6 +85,12 @@ static NSData *LibraryVolume(void)
   NSData *ejecting;
   NSTimer *ejection;
   int step;
+  BlueCollections *collections;
+  NSPopUpButton *source;
+  NSArray *sets;        /* the collection's uploads, while one is listed */
+  int request;          /* tells the answer to the last question */
+  NSTimer *progress;
+  BOOL busy;
 }
 
 - (instancetype) initWithMedia: (BlueMedia *)m
@@ -90,19 +99,28 @@ static NSData *LibraryVolume(void)
     {
       media = m;
       names = [NSMutableDictionary dictionary];
+      collections = [[BlueCollections alloc] init];
     }
   return self;
 }
 
 - (void) build
 {
-  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 520, 420)
+  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 520, 452)
     styleMask: NSTitledWindowMask | NSClosableWindowMask
       backing: NSBackingStoreBuffered defer: NO];
   [window setTitle: @"Disks and CDs"];
   [window setReleasedWhenClosed: NO];
   [window setLevel: NSFloatingWindowLevel];
   NSView *view = [window contentView];
+
+  source = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(20, 416, 480, 22)
+                                      pullsDown: NO];
+  [source addItemsWithTitles: @[ @"Infinite Mac",
+    @"Shareware CDs on archive.org", @"Garden collections on archive.org" ]];
+  [source setTarget: self];
+  [source setAction: @selector(chosen:)];
+  [view addSubview: source];
 
   hd = [[NSButton alloc] initWithFrame: NSMakeRect(20, 384, 480, 24)];
   [hd setButtonType: NSSwitchButton];
@@ -132,7 +150,7 @@ static NSData *LibraryVolume(void)
     }
   [table setDataSource: (id)self];
   [table setTarget: self];
-  [table setDoubleAction: @selector(insert:)];
+  [table setDoubleAction: @selector(open:)];
   [table setDelegate: (id)self];
   [scroll setDocumentView: table];
   [scroll setHasVerticalScroller: YES];
@@ -180,15 +198,70 @@ static NSData *LibraryVolume(void)
   if (items == nil)
     {
       [status setStringValue: @"Fetching the list..."];
-      __weak BlueLibrary *weakSelf = self;
-      [media catalog: ^(NSArray *list, NSString *error) {
-          [weakSelf listed: list error: error];
-        }];
+      [self source: nil];
+    }
+}
+
+/* Lets the pop-up close before anything comes up. */
+- (void) chosen: (id)sender
+{
+  [self performSelector: @selector(source:) withObject: sender afterDelay: 0];
+}
+
+/* Asks for the list of the chosen source. */
+- (void) source: (id)sender
+{
+  NSInteger which = [source indexOfSelectedItem];
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  __weak BlueLibrary *weakSelf = self;
+  int asked = ++request;
+
+  if (which != 0 && ![defaults boolForKey: ArchiveDefault])
+    {
+      if (NSRunAlertPanel(@"Use collections on archive.org?",
+            @"Anyone can upload there. What these collections hold has not "
+            @"been checked, for rights or otherwise, and some of it is "
+            @"commercial software still under copyright.",
+            @"Continue", @"Cancel", nil) != NSAlertDefaultReturn)
+        {
+          [source selectItemAtIndex: 0];
+          which = 0;
+        }
+      else
+        {
+          [defaults setBool: YES forKey: ArchiveDefault];
+        }
+    }
+  sets = nil;
+  items = nil;
+  [self search: nil];
+  [[[table tableColumnWithIdentifier: @"category"] headerCell]
+    setStringValue: which == 0 ? @"Category" : @"Size"];
+  [[[table tableColumnWithIdentifier: @"title"] headerCell]
+    setStringValue: which == 0 ? @"CD or floppy"
+      : which == BlueShareware ? @"CD" : @"Collection"];
+  [[table headerView] setNeedsDisplay: YES];
+  [status setStringValue: @"Fetching the list..."];
+  void (^answer)(NSArray *, NSString *) = ^(NSArray *list, NSString *error) {
+    [weakSelf listed: list error: error request: asked];
+  };
+  if (which == 0)
+    {
+      [media catalog: answer];
+    }
+  else
+    {
+      [collections list: (int)which done: answer];
     }
 }
 
 - (void) listed: (NSArray *)list error: (NSString *)error
+        request: (int)asked
 {
+  if (asked != request)
+    {
+      return;
+    }
   items = list;
   [status setStringValue: error ?: @""];
   [self search: nil];
@@ -239,7 +312,12 @@ static NSData *LibraryVolume(void)
 {
   NSDictionary *item = [self selected];
 
-  [action setTitle: item && [media driveHolding: item] ? @"Eject" : @"Insert"];
+  NSString *type = [item objectForKey: @"type"];
+
+  [action setTitle: busy ? @"Stop"
+    : [type isEqualToString: @"set"] || [type isEqualToString: @"back"]
+      ? @"Open"
+    : item && [media driveHolding: item] ? @"Eject" : @"Insert"];
 }
 
 - (void) tableViewSelectionDidChange: (NSNotification *)notification
@@ -290,6 +368,11 @@ static NSData *LibraryVolume(void)
     {
       return;
     }
+  [self put: item];
+}
+
+- (void) put: (NSDictionary *)item
+{
   [self awaitVolume: [item objectForKey: @"title"]];
   NSString *error = [media insert: item];
 
@@ -380,14 +463,169 @@ static void CommandKey(int code)
     }
 }
 
+/* Shows the files of one upload, and the way back. */
+- (void) openSet: (NSDictionary *)set
+{
+  __weak BlueLibrary *weakSelf = self;
+  int asked = ++request;
+  NSArray *back = sets ?: items;
+
+  [status setStringValue: @"Fetching the list..."];
+  [collections filesOf: set done: ^(NSArray *list, NSString *error) {
+      [weakSelf files: list error: error back: back request: asked];
+    }];
+}
+
+- (void) files: (NSArray *)list error: (NSString *)error
+          back: (NSArray *)back request: (int)asked
+{
+  if (asked != request || list == nil)
+    {
+      [status setStringValue: error ?: @""];
+      return;
+    }
+  sets = back;
+  items = [@[ @{ @"type": @"back", @"title": @"\u2190 All collections",
+                 @"category": @"" } ] arrayByAddingObjectsFromArray: list];
+  [search setStringValue: @""];
+  [status setStringValue: @""];
+  [self search: nil];
+}
+
+/* An item of a collection is looked up, asked about if it has to be fetched
+   whole, and then inserted. */
+- (void) choose: (NSMutableDictionary *)item
+{
+  __weak BlueLibrary *weakSelf = self;
+
+  busy = YES;
+  [self label];
+  [status setStringValue: @"Looking..."];
+  [collections look: item done: ^(NSString *error) {
+      [weakSelf looked: item error: error];
+    }];
+}
+
+- (void) idle: (NSString *)text
+{
+  busy = NO;
+  [progress invalidate];
+  [status setStringValue: text];
+  [self label];
+}
+
+- (void) looked: (NSMutableDictionary *)item error: (NSString *)error
+{
+  if (error != nil || [media driveHolding: item] != nil)
+    {
+      [self idle: error ?: @"That disk is already in a drive."];
+      return;
+    }
+  if ([[item objectForKey: @"whole"] boolValue]
+      && NSRunAlertPanel(@"Download this file?",
+           @"\"%@\" cannot be read in pieces. All of it, %.1f MB, has to be "
+           @"downloaded.", @"Download", @"Cancel", nil,
+           [item objectForKey: @"file"],
+           [[item objectForKey: @"size"] longLongValue] / 1e6)
+         != NSAlertDefaultReturn)
+    {
+      [self idle: @""];
+      return;
+    }
+  if ([[item objectForKey: @"whole"] boolValue])
+    {
+      [status setStringValue: @"Downloading..."];
+      progress = [NSTimer scheduledTimerWithTimeInterval: 1 target: self
+        selector: @selector(progress:) userInfo: item repeats: YES];
+    }
+  __weak BlueLibrary *weakSelf = self;
+  [collections disks: item caches: [media caches]
+    shared: BlueFilesSharedFolder()
+    done: ^(NSArray *disks, NSString *note, NSString *failed) {
+      [weakSelf disks: disks of: item note: note error: failed];
+    }];
+}
+
+- (void) progress: (NSTimer *)timer
+{
+  long long size = [[[timer userInfo] objectForKey: @"size"] longLongValue];
+
+  if (size > 0)
+    {
+      [status setStringValue: [NSString stringWithFormat: @"Downloading: %lld%%",
+        MIN(100, [collections received] * 100 / size)]];
+    }
+}
+
+- (void) disks: (NSArray *)disks of: (NSMutableDictionary *)item
+          note: (NSString *)note error: (NSString *)error
+{
+  [self idle: error ?: note ?: @""];
+  for (NSDictionary *disk in disks)
+    {
+      /* So that the listed item knows its disk is in. */
+      [item setObject: [disk objectForKey: @"cache"] forKey: @"cache"];
+      NSString *title = [item objectForKey: @"title"];
+      NSMutableDictionary *one = [NSMutableDictionary
+        dictionaryWithDictionary: disk];
+
+      [one setObject: title forKey: @"title"];
+      [self put: one];
+    }
+  if ([disks count] && [note length])
+    {
+      [status setStringValue: note];
+    }
+  [self label];
+}
+
+- (void) open: (id)sender
+{
+  NSDictionary *item = [self selected];
+  NSString *type = [item objectForKey: @"type"];
+
+  if (busy || item == nil)
+    {
+      return;
+    }
+  if ([type isEqualToString: @"set"])
+    {
+      [self openSet: item];
+    }
+  else if ([type isEqualToString: @"back"])
+    {
+      ++request;
+      items = sets;
+      sets = nil;
+      [search setStringValue: @""];
+      [self search: nil];
+    }
+  else if (type != nil)
+    {
+      if ([media driveHolding: item] == nil)
+        {
+          [self choose: (NSMutableDictionary *)item];
+        }
+    }
+  else
+    {
+      [self insert: sender];
+    }
+}
+
 - (void) act: (id)sender
 {
   NSDictionary *item = [self selected];
   NSString *drive = item ? [media driveHolding: item] : nil;
 
+  if (busy)
+    {
+      [collections stop];
+      return;
+    }
   if (drive == nil)
     {
-      [self insert: sender];
+      [self open: sender];
       return;
     }
   [arrival invalidate];

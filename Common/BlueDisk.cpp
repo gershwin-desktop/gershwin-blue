@@ -194,6 +194,11 @@ static bool Get(BlueDisk *d, const std::string &url, const char *range,
         }
       fprintf(stderr, "Blue: %s: %s (status %ld)\n", url.c_str(),
               curl_easy_strerror(result), status);
+      /* A server that is busy is given time. */
+      if (status == 429 || status >= 500)
+        {
+          sleep(2 << attempt);
+        }
     }
   return false;
 }

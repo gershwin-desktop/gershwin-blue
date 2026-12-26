@@ -224,6 +224,30 @@ static NSString *Value(NSString *description, NSString *key)
   [self progress: text];
 }
 
+/* Whether a whole disk has the checksum its source gives, if any. */
+- (BOOL) matches: (NSString *)cache
+{
+  NSString *md5 = Value([NSString stringWithContentsOfFile:
+    [cache stringByAppendingPathExtension: @"disk"]
+    encoding: NSUTF8StringEncoding error: NULL], @"md5");
+
+  if (![md5 length])
+    {
+      return YES;
+    }
+  NSTask *task = [[NSTask alloc] init];
+  NSPipe *pipe = [NSPipe pipe];
+  [task setLaunchPath: @"/usr/bin/env"];
+  [task setArguments: @[ @"md5sum",
+    [cache stringByAppendingPathExtension: @"data"] ]];
+  [task setStandardOutput: pipe];
+  [task launch];
+  NSData *out = [[pipe fileHandleForReading] readDataToEndOfFile];
+  [task waitUntilExit];
+  return [[[NSString alloc] initWithData: out encoding: NSUTF8StringEncoding]
+           hasPrefix: md5];
+}
+
 /* Runs on a thread of its own, one piece at a time. */
 - (void) download: (NSString *)cache
 {
@@ -251,8 +275,10 @@ static NSString *Value(NSString *description, NSString *key)
         {
           BlueDiskClose(disk);
         }
+      BOOL wrong = disk && i == pieces && ![self matches: cache];
       [self performSelectorOnMainThread: @selector(fetched:)
-        withObject: disk && i == pieces ? @"Downloaded."
+        withObject: wrong ? @"It does not match the checksum. Remove it."
+          : disk && i == pieces ? @"Downloaded."
           : stop ? @"Stopped. What has come is kept."
           : @"The download failed. What has come is kept."
         waitUntilDone: NO];
