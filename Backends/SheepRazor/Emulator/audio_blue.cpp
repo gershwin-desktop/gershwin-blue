@@ -1,5 +1,7 @@
 /*
  * Copyright (c) 2026 Simon Peter
+ * Driver interface parts follow SheepShaver,
+ * (C) 1997-2008 Christian Bauer and Marc Hellwig.
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  */

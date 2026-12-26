@@ -75,4 +75,10 @@ scratch copy, redo that one change there, and save it again with
 
 ## License
 
-GNU General Public License, version 2 or later, as SheepRazor's.
+GNU General Public License, version 2 or later, as SheepRazor's. See
+[LICENSE](LICENSE).
+
+The SheepRazor backend builds SheepRazor into Blue. SheepRazor is a fork of
+SheepShaver by Christian Bauer, Marc Hellwig and others. Its copyright holders
+are listed in the `COPYRIGHT` file of the submodule, and each source file keeps
+its own notice.
