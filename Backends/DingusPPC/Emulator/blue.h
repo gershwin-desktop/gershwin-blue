@@ -22,6 +22,8 @@
 /* Set before the machine is made: the file with the partition map and disk
    drivers that goes in front of a disk that is a bare HFS volume. */
 extern std::string blueDiskHeader;
+/* A further volume to go behind such a disk, as its second partition. */
+extern std::string blueDiskShared;
 
 /* Called by the display, on the emulation thread. */
 void BlueFramePublish(const uint32_t *pixels, int width, int height);

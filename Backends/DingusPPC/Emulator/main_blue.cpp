@@ -36,6 +36,7 @@
 #include "blue.h"
 
 std::string blueDiskHeader;
+std::string blueDiskShared;
 
 /* How much of the guest's low memory is kept for Blue to look at. */
 static const uint32_t LowMemory = 0x1000;
@@ -171,7 +172,8 @@ void BlueInputPoll(const std::function<void(const KeyboardEvent &)> &keyboard,
     }
 }
 
-/* The settings file: "key value" lines.  "bootrom", "header" and "folder" are
+/* The settings file: "key value" lines.  "bootrom", "header", "shared" and "folder"
+   are
    Blue's; the rest are DingusPPC's machine settings. */
 static std::map<std::string, std::string> settings;
 
@@ -209,6 +211,7 @@ static void emulate(std::string prefs)
             settings[line.substr(0, space)] = line.substr(space + 1);
     }
     blueDiskHeader = settings["header"];
+    blueDiskShared = settings["shared"];
 
     /* A fatal error ends the emulator, not Blue. */
     loguru::g_stderr_verbosity = loguru::Verbosity_WARNING;

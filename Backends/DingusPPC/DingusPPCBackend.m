@@ -10,6 +10,8 @@
 #import "BlueBackend.h"
 
 #include <string.h>
+#include "BlueMacName.h"
+#include "BlueSharedVolume.h"
 
 /* Where Infinite Mac keeps them, pinned to what Blue was tried with. */
 #define DATA @"https://raw.githubusercontent.com/mihaip/infinite-mac/" \
@@ -43,6 +45,7 @@ static const struct { int width, height; const char *name; } Monitors[] = {
 {
   const BlueEmuAPI *emu;
   int chosen;
+  NSString *volume;             /* the shared folder as a disk */
 }
 
 - (instancetype) init
@@ -130,8 +133,7 @@ static const struct { int width, height; const char *name; } Monitors[] = {
   NSString *vm = [folder stringByAppendingPathComponent: @"vm"];
   unsigned m = 0, last = sizeof(Monitors) / sizeof(Monitors[0]) - 1;
 
-  /* This emulator has no shared folder and takes no removable drives. */
-  (void)shared;
+  /* This emulator takes no removable drives. */
   (void)drives;
   [[NSFileManager defaultManager] createDirectoryAtPath: vm
     withIntermediateDirectories: YES attributes: nil error: NULL];
@@ -146,6 +148,28 @@ static const struct { int width, height; const char *name; } Monitors[] = {
     vm, [folder stringByAppendingPathComponent: @"Mac OS ROM"],
     [folder stringByAppendingPathComponent: @"Disk Driver.hda"],
     [folder stringByAppendingPathComponent: [self disk]], Monitors[m].name];
+  /* It cannot show a folder either, so the guest gets what is in the shared
+     one as a second volume.  What a run that did not end well left on it is
+     brought back first. */
+  volume = [folder stringByAppendingPathComponent: @"Shared.hfs"];
+  [self bringBack];
+  char name[BlueMacNameSize];
+  BlueMacName([[shared lastPathComponent] fileSystemRepresentation], name);
+  int left = BlueSharedVolumeCreate([shared fileSystemRepresentation],
+    [volume fileSystemRepresentation], name, 256 << 20);
+  if (left < 0)
+    {
+      NSLog(@"Blue: %@ could not be shared with the guest", shared);
+    }
+  else
+    {
+      if (left > 0)
+        {
+          NSLog(@"Blue: %d items of %@ are not shared with the guest",
+                left, shared);
+        }
+      prefs = [prefs stringByAppendingFormat: @"shared %@\n", volume];
+    }
   if (![prefs writeToFile: [vm stringByAppendingPathComponent: @"prefs"]
                atomically: YES encoding: NSUTF8StringEncoding error: NULL])
     {
@@ -156,6 +180,27 @@ static const struct { int width, height; const char *name; } Monitors[] = {
       return @"The emulator could not be started.";
     }
   return nil;
+}
+
+/* Takes what the guest changed on its copy of the shared folder back to it. */
+- (void) bringBack
+{
+  BlueSharedResult result;
+  NSString *trash = [NSHomeDirectory() stringByAppendingPathComponent: @".Trash"];
+  int ok = BlueSharedVolumeCopyBack([volume fileSystemRepresentation],
+    [trash fileSystemRepresentation], &result);
+
+  if (result.copied || result.removed || result.conflicts)
+    {
+      NSLog(@"Blue: from the guest, %d files changed, %d of them beside one "
+            @"changed here, and %d moved to the Trash", result.copied,
+            result.conflicts, result.removed);
+    }
+  if (!ok)
+    {
+      NSLog(@"Blue: not all of the guest's changes could be brought back; "
+            @"they are kept in %@", [volume stringByDeletingLastPathComponent]);
+    }
 }
 
 /* The screen stays black while the machine tests itself; it is worth showing
@@ -202,6 +247,16 @@ static const struct { int width, height; const char *name; } Monitors[] = {
 }
 
 - (void) shutDown
+{
+  [self stopGuest];
+  /* Only when the guest has let go of the disk. */
+  if (!emu->Running())
+    {
+      [self bringBack];
+    }
+}
+
+- (void) stopGuest
 {
   if (!emu->Running() || ![self listening])
     {

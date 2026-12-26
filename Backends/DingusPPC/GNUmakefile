@@ -7,6 +7,9 @@ DingusPPC_PRINCIPAL_CLASS = DingusPPCBackend
 ADDITIONAL_OBJCFLAGS += -fobjc-arc -Wall -I../../Common
 EMULATOR_LIB = DingusPPC
 include ../../Common/emulator.make
+# The shared folder as a disk, which the emulator cannot show itself.
+vpath BlueSharedVolume.cpp ../../Common
+DingusPPC_CC_FILES += BlueSharedVolume.cpp
 
 include $(GNUSTEP_MAKEFILES)/bundle.make
 

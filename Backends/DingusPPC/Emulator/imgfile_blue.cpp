@@ -9,7 +9,8 @@
 /* DingusPPC's disk and ROM image files.  A Mac reads a hard disk through a
    partition map and a disk driver.  A disk that is a bare HFS volume gets
    both from a header file in front of it, as Infinite Mac does; what the guest
-   writes into the header is not kept. */
+   writes into the header is not kept.  The shared folder's volume, when there
+   is one, follows as a second partition of the same disk. */
 
 #include <utils/imgfile.h>
 
@@ -29,16 +30,61 @@ class ImgFile::Impl {
 public:
     int fd = -1;
     uint64_t size = 0;                  /* of the file */
+    int shared = -1;                    /* the second volume, behind it */
+    uint64_t sharedSize = 0;
     std::vector<uint8_t> header;        /* in front of it */
 };
 
 ImgFile::ImgFile() : impl(std::make_unique<Impl>()) {}
-ImgFile::~ImgFile() { if (impl->fd >= 0) ::close(impl->fd); }
+ImgFile::~ImgFile() { this->close(); }
 
 static void put32(std::vector<uint8_t> &to, size_t at, uint32_t value)
 {
     for (int i = 0; i < 4; i++)
         to[at + i] = value >> (24 - 8 * i);
+}
+
+/* Reads or writes what of "length" at "offset" is in the part of the disk that
+   "fd" holds, from "from" up to "from + size". */
+template <typename Byte, typename Transfer>
+static uint64_t part(Transfer transfer, int fd, uint64_t from, uint64_t size,
+                     Byte *buf, uint64_t offset, uint64_t length)
+{
+    if (offset < from || offset >= from + size)
+        return 0;
+    ssize_t n = transfer(fd, buf, std::min(length, from + size - offset),
+                         offset - from);
+    return n > 0 ? n : 0;
+}
+
+/* Adds the volume in "path" to the header's partition map, after the HFS
+   partition, which is the last one in use. */
+static int add_shared(std::vector<uint8_t> &header, uint64_t before,
+                      const std::string &path, uint64_t &size)
+{
+    struct stat st;
+    uint8_t mdb[2];
+    int fd = ::open(path.c_str(), O_RDWR);
+
+    if (fd < 0)
+        return -1;
+    if (fstat(fd, &st) != 0 || pread(fd, mdb, 2, 1024) != 2 || mdb[0] != 'B'
+        || mdb[1] != 'D') {
+        ::close(fd);
+        return -1;
+    }
+    size = st.st_size / 512 * 512;
+
+    uint8_t *entry = header.data() + HfsEntry + 512;
+    memcpy(entry, header.data() + HfsEntry, 512);
+    memset(entry + 16, 0, 32);
+    memcpy(entry + 16, "Shared", 6);
+    for (size_t at = 512; at <= HfsEntry + 512; at += 512)
+        put32(header, at + 4, HfsEntry / 512 + 1);      /* entries in the map */
+    put32(header, HfsEntry + 512 + 8, before / 512);    /* where it starts */
+    put32(header, HfsEntry + 512 + 12, size / 512);
+    put32(header, HfsEntry + 512 + 84, size / 512);
+    return fd;
 }
 
 bool ImgFile::open(const std::string &path)
@@ -74,6 +120,11 @@ bool ImgFile::open(const std::string &path)
         put32(impl->header, 4, (impl->header.size() + impl->size) / 512);
         put32(impl->header, HfsEntry + 12, impl->size / 512);
         put32(impl->header, HfsEntry + 84, impl->size / 512);
+        if (!blueDiskShared.empty() && impl->size % 512 == 0) {
+            impl->shared = add_shared(impl->header, impl->header.size() + impl->size,
+                                      blueDiskShared, impl->sharedSize);
+            put32(impl->header, 4, this->size() / 512);
+        }
     }
     return true;
 }
@@ -84,12 +135,16 @@ void ImgFile::close()
         ::close(impl->fd);
     impl->fd = -1;
     impl->size = 0;
+    if (impl->shared >= 0)
+        ::close(impl->shared);
+    impl->shared = -1;
+    impl->sharedSize = 0;
     impl->header.clear();
 }
 
 uint64_t ImgFile::size() const
 {
-    return impl->header.size() + impl->size;
+    return impl->header.size() + impl->size + impl->sharedSize;
 }
 
 uint64_t ImgFile::read(void *buf, uint64_t offset, uint64_t length) const
@@ -102,11 +157,10 @@ uint64_t ImgFile::read(void *buf, uint64_t offset, uint64_t length) const
         done = std::min(length, front - offset);
         memcpy(to, impl->header.data() + offset, done);
     }
-    if (done < length) {
-        ssize_t n = pread(impl->fd, to + done, length - done, offset + done - front);
-        if (n > 0)
-            done += n;
-    }
+    done += part(pread, impl->fd, front, impl->size, to + done, offset + done,
+                 length - done);
+    done += part(pread, impl->shared, front + impl->size, impl->sharedSize,
+                 to + done, offset + done, length - done);
     return done;
 }
 
@@ -120,10 +174,9 @@ uint64_t ImgFile::write(const void *buf, uint64_t offset, uint64_t length)
         done = std::min(length, front - offset);
         memcpy(impl->header.data() + offset, from, done);
     }
-    if (done < length) {
-        ssize_t n = pwrite(impl->fd, from + done, length - done, offset + done - front);
-        if (n > 0)
-            done += n;
-    }
+    done += part(pwrite, impl->fd, front, impl->size, from + done, offset + done,
+                 length - done);
+    done += part(pwrite, impl->shared, front + impl->size, impl->sharedSize,
+                 from + done, offset + done, length - done);
     return done;
 }
