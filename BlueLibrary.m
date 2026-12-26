@@ -65,6 +65,34 @@ static NSData *LibraryVolume(void)
   return nil;
 }
 
+NSArray *BlueLibraryVolumeNames(void)
+{
+  NSMutableArray *names = [NSMutableArray array];
+
+  for (NSData *name in Volumes())
+    {
+      NSString *s = [[NSString alloc] initWithData: name
+                                          encoding: NSMacOSRomanStringEncoding];
+
+      [names addObject: s ?: @"?"];
+    }
+  return names;
+}
+
+/* The path of a whole volume is its name and a colon. */
+static void OpenVolume(NSData *name)
+{
+  NSMutableData *path = [name mutableCopy];
+
+  [path appendBytes: ":" length: 2];
+  blueEmu->Open([path bytes]);
+}
+
+void BlueLibraryOpenVolume(NSString *name)
+{
+  OpenVolume([name dataUsingEncoding: NSMacOSRomanStringEncoding]);
+}
+
 @implementation BlueLibrary
 {
   BlueMedia *media;
@@ -360,10 +388,7 @@ static NSData *LibraryVolume(void)
     {
       if (![before containsObject: name])
         {
-          NSMutableData *path = [name mutableCopy];
-
-          [path appendBytes: ":" length: 2];
-          blueEmu->Open([path bytes]);
+          OpenVolume(name);
           [names setObject: name forKey: arriving];
           [timer invalidate];
           [status setStringValue:

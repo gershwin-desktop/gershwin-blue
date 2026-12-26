@@ -84,6 +84,9 @@ there that cannot be read in pieces is downloaded whole after asking; a disk
 image inside it is inserted, and anything else is left in the shared folder.
 None of it has been checked, for rights or otherwise.
 
+**Open Disk** in the Blue menu in Gershwin's bar opens the window of any disk
+the environment has, as its desktop is not shown.
+
 What has been downloaded is used without the network. The lists are kept once
 fetched, until **Reload** is pressed.
 

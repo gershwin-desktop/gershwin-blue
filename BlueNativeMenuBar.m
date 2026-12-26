@@ -6,11 +6,14 @@
 
 #import "BlueNativeMenuBar.h"
 #import "BlueGuestMenus.h"
+#import "BlueLibrary.h"
 #import "BlueWindows.h"
 
 @implementation BlueNativeMenuBar
 {
   NSArray *menus;
+  NSArray *volumes;     /* the names of the Mac's mounted disks */
+  unsigned ticks;
   NSWindow *window;
   NSTimer *timer;
   __weak id preferencesTarget;
@@ -40,6 +43,22 @@
                                        action: @selector(showLibrary:)
                                 keyEquivalent: @""];
   [item setTarget: preferencesTarget];
+  /* With no Mac desktop on screen, this is the way to a disk's window. */
+  if ([volumes count] > 0)
+    {
+      NSMenu *disks = [[NSMenu alloc] initWithTitle: @"Open Disk"];
+
+      for (NSString *name in volumes)
+        {
+          item = (NSMenuItem *)[disks addItemWithTitle: name
+                                                action: @selector(openDisk:)
+                                         keyEquivalent: @""];
+          [item setTarget: self];
+        }
+      [blue setSubmenu: disks
+               forItem: [blue addItemWithTitle: @"Open Disk" action: NULL
+                                 keyEquivalent: @""]];
+    }
   item = (NSMenuItem *)[blue addItemWithTitle: @"Show Blue Menu Bar"
                                        action: @selector(useBlueMenuBar:)
                                 keyEquivalent: @""];
@@ -74,6 +93,11 @@
   [timer invalidate];
   [NSApp setMainMenu: [self mainMenu]];
   [window close];
+}
+
+- (void) openDisk: (NSMenuItem *)sender
+{
+  BlueLibraryOpenVolume([sender title]);
 }
 
 - (void) choose: (NSMenuItem *)sender
@@ -247,12 +271,15 @@
     }
 
   NSArray *now = BlueGuestReadMenus();
+  /* Disks come and go rarely: look once a second. */
+  NSArray *disks = ticks++ % 10 == 0 ? BlueLibraryVolumeNames() : volumes;
 
-  if ([now count] == 0 || [now isEqual: menus])
+  if ([now count] == 0 || ([now isEqual: menus] && [disks isEqual: volumes]))
     {
       return;
     }
   menus = now;
+  volumes = disks;
 
   NSMenu *main = [self mainMenu];
   NSString *name = BlueGuestFrontName(menus);
