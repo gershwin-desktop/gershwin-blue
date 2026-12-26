@@ -164,13 +164,18 @@ enum { ReturnKey = 36, PowerKey = 127 };
 
   [[NSFileManager defaultManager] createDirectoryAtPath: vm
     withIntermediateDirectories: YES attributes: nil error: NULL];
+  /* An eighth of this computer's memory, from 128 to 512 MB. */
+  unsigned long long ram = [[NSProcessInfo processInfo] physicalMemory] / 8;
+
+  ram = MIN(MAX(ram, 128ULL << 20), 512ULL << 20) & ~((1ULL << 20) - 1);
+
   NSString *prefs = [NSString stringWithFormat:
-    @"rom %@\ndisk %@\nextfs %@\nextfsname %@\nramsize 134217728\nscreen win/%d/%d\n"
+    @"rom %@\ndisk %@\nextfs %@\nextfsname %@\nramsize %llu\nscreen win/%d/%d\n"
     @"ether slirp\nnogui true\nnocdrom true\n",
     [folder stringByAppendingPathComponent: [self rom]],
     [folder stringByAppendingPathComponent: chosen.file],
     shared, [shared isEqualToString: @"/"] ? @"Gershwin" : [shared lastPathComponent],
-    (int)screen.width, (int)screen.height];
+    ram, (int)screen.width, (int)screen.height];
   for (NSString *drive in drives)
     {
       prefs = [prefs stringByAppendingFormat: @"disk %@\n", drive];

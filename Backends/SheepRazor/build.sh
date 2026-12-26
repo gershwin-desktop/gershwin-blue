@@ -13,6 +13,12 @@ name=SheepRazor
 . "$top/../../Common/build-steps.sh"
 lib=$out/libSheepRazor.so
 
+# Without it configure leaves the translator out and says nothing.
+command -v file >/dev/null || {
+    echo "Building SheepRazor needs the 'file' command" >&2
+    exit 1
+}
+
 # A fresh clone does not have the submodule yet.  One that is there is left at
 # whatever version it has been moved to.
 if [ ! -f "$top/SheepRazor/SheepRazor/src/Unix/autogen.sh" ]; then
@@ -52,7 +58,7 @@ cd "$unix"
 say "configuring"
 run env NO_CONFIGURE=1 ./autogen.sh || failed "Configuring"
 run ./configure --disable-sdl-video --disable-sdl-audio --with-gtk=no \
-    --without-mon --without-esd --disable-jit || failed "Configuring"
+    --without-mon --without-esd || failed "Configuring"
 
 flags="-g -O2 -fPIC -fno-strict-aliasing -fno-strict-overflow -D_REENTRANT -DBLUE_LIBRARY"
 # The sources the system decides; Blue's own where there is one.

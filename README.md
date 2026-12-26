@@ -11,7 +11,7 @@ desktop systems beside native ones. It is an early prototype.
 The one `GNUmakefile` at the top builds everything, fetching each backend's
 submodule the first time.
 
-This needs GNUstep Make, AppKit, Xlib, ALSA (`libasound2-dev`), autoconf and
+This needs GNUstep Make, AppKit, Xlib, ALSA (`libasound2-dev`), autoconf, `file` and
 a C++ compiler, and `curl` and its development files
 (`libcurl4-openssl-dev`).
 
