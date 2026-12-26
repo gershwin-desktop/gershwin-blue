@@ -113,25 +113,22 @@ enum { ReturnKey = 36, PowerKey = 127 };
 - (BOOL) booted
 {
   /* CurApName (a Pascal string) says "Finder" while Mac OS is still
-     starting, so wait until it and its menus have held for a while.  The
-     Control Strip takes turns with the Finder once all is running. */
-  char name[8] = { 0 };
-  BOOL read = emu->Peek(0x910, name, sizeof(name)) != 0;
-  uint32_t list = [self read: 0x0a1c length: 4] & 0x7fffffff;
-  uint32_t menus = [self read: list length: 4] & 0x7fffffff;
-  BOOL finder = read && memcmp(name, "\006Finder", 7) == 0
-    && [self read: menus length: 2] != 0;
-  BOOL strip = read && memcmp(name + 1, "Control", 7) == 0;
+     starting, so wait until it has its menus, and a little longer.  A
+     startup item or an opened file may take the front from then on. */
+  if (finderSince == nil)
+    {
+      char name[8] = { 0 };
+      BOOL read = emu->Peek(0x910, name, sizeof(name)) != 0;
+      uint32_t list = [self read: 0x0a1c length: 4] & 0x7fffffff;
+      uint32_t menus = [self read: list length: 4] & 0x7fffffff;
 
-  if (!finder && !(strip && finderSince != nil))
-    {
-      finderSince = nil;
+      if (read && memcmp(name, "\006Finder", 7) == 0
+          && [self read: menus length: 2] != 0)
+        {
+          finderSince = [NSDate date];
+        }
     }
-  else if (finderSince == nil)
-    {
-      finderSince = [NSDate date];
-    }
-  up = finderSince != nil && -[finderSince timeIntervalSinceNow] > 10;
+  up = finderSince != nil && -[finderSince timeIntervalSinceNow] > 5;
   return up;
 }
 
