@@ -9,21 +9,26 @@ unset MAKEFLAGS MFLAGS MAKELEVEL CC CXX CPP CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
 top=$(cd "$(dirname "$0")" && pwd)
 common=$(cd "$top/../../Common" && pwd)
 out=$top/obj-emulator
+name=DingusPPC
+. "$top/../../Common/build-steps.sh"
 src=$top/dingusppc
 
 # A fresh clone does not have the submodule yet.  One that is there is left at
 # whatever version it has been moved to.  Its own submodules are not used.
 if [ ! -f "$src/CMakeLists.txt" ]; then
-    git -C "$top" submodule update --init dingusppc || {
+    say "fetching its sources"
+    git -C "$top" submodule update --init --progress dingusppc || {
         echo "dingusppc is missing and could not be fetched" >&2
         exit 1
     }
 fi
 
 mkdir -p "$out"
+: > "$out/build.log"
 if ls "$top"/patches/*.patch >/dev/null 2>&1; then
     stamp=$({ git -C "$src" rev-parse HEAD; cat "$top"/patches/*.patch; } | sha256sum)
     if [ "$(cat "$out/tree.stamp" 2>/dev/null)" != "$stamp" ]; then
+        say "copying its sources and applying Blue's patches"
         rm -rf "$out/tree"
         cp -a "$src" "$out/tree"
         for p in "$top"/patches/*.patch; do
@@ -37,9 +42,6 @@ if ls "$top"/patches/*.patch >/dev/null 2>&1; then
     src=$out/tree
 fi
 
-if ! make -j"${JOBS:-4}" -f "$top/Emulator/emulator.mk" SRC="$src" OUT="$out" \
-        HERE="$top/Emulator" COMMON="$common" > "$out/build.log" 2>&1; then
-    grep -E "error|undefined" "$out/build.log" | head -20 >&2
-    echo "Building DingusPPC failed; see $out/build.log" >&2
-    exit 1
-fi
+say "compiling what has changed"
+run make -j"${JOBS:-4}" -f "$top/Emulator/emulator.mk" SRC="$src" OUT="$out" \
+        HERE="$top/Emulator" COMMON="$common" || failed "Compiling"

@@ -156,7 +156,7 @@ Blue is under the BSD 2-Clause license ([LICENSE](LICENSE)). Each emulator
 keeps its own license, and so does the program it is built into.
 
 A backend's emulator runs as a process of its own,
-`<name>.backend/Resources/blue-emulator`. Blue talks to it through a socket and
+`<name>.backend/Resources/blue-emulator` (`executor` for Executor 2000). Blue talks to it through a socket and
 shared memory and links no emulator code; only the backend's small bundle,
 under Blue's license, is loaded into Blue. The emulator program is built from
 the emulator, the files in the backend's `Emulator/`, `Common/BlueEmuHost.cpp`
@@ -173,8 +173,3 @@ terms of the licenses of the emulators in it.
 | MiniVMac | GPL 2 only, by Paul C. Pratt and others, as is `Emulator/glue.c` |
 | DingusPPC | GPL 3 or later, by the DingusPPC Development Team, as are Blue's files in `Backends/DingusPPC/Emulator/` |
 | Executor2000 | MIT style, with cxmon under GPL 2 or later, see [its README](Backends/Executor2000/README.md) |
-
-BasiliskII, Previous, MiniVMac and DingusPPC are not yet moved to a process of
-their own: they are still linked into the bundle that Blue loads, so a Blue
-built with one of them can only be passed on under that emulator's license, and
-one with both DingusPPC and MiniVMac not at all.

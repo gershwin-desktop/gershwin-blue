@@ -9,12 +9,15 @@ unset MAKEFLAGS MFLAGS MAKELEVEL CC CXX CPP CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
 top=$(cd "$(dirname "$0")" && pwd)
 common=$(cd "$top/../../Common" && pwd)
 out=$top/obj-emulator
+name=SheepRazor
+. "$top/../../Common/build-steps.sh"
 lib=$out/libSheepRazor.so
 
 # A fresh clone does not have the submodule yet.  One that is there is left at
 # whatever version it has been moved to.
 if [ ! -f "$top/SheepRazor/SheepRazor/src/Unix/autogen.sh" ]; then
-    git -C "$top" submodule update --init SheepRazor || {
+    say "fetching its sources"
+    git -C "$top" submodule update --init --progress SheepRazor || {
         echo "SheepRazor is missing and could not be fetched" >&2
         exit 1
     }
@@ -23,11 +26,13 @@ fi
 stamp=$(cd "$top" && { git -C SheepRazor rev-parse HEAD 2>/dev/null || true
                        cat build.sh patches/*.patch Emulator/* "$common"/Blue*; } | sha256sum)
 if [ -f "$lib" ] && [ "$(cat "$out/stamp" 2>/dev/null)" = "$stamp" ]; then
+    say "up to date"
     exit 0
 fi
 
 rm -rf "$out"
 mkdir -p "$out/tree"
+say "copying its sources and applying Blue's patches"
 cp -a "$top/SheepRazor/BasiliskII" "$top/SheepRazor/SheepRazor" "$out/tree/"
 for p in "$top"/patches/*.patch; do
     patch -s -p1 -d "$out/tree" < "$p" || {
@@ -40,9 +45,10 @@ unix=$out/tree/SheepRazor/src/Unix
 cp "$top"/Emulator/*.cpp "$common"/BlueEmu.h "$common"/BlueEmuAPI.cpp \
     "$common"/BlueDisk.h "$common"/BlueDisk*.cpp "$unix/"
 cd "$unix"
-NO_CONFIGURE=1 ./autogen.sh > "$out/build.log" 2>&1
-./configure --disable-sdl-video --disable-sdl-audio --with-gtk=no \
-    --without-mon --without-esd --disable-jit >> "$out/build.log" 2>&1
+say "configuring"
+run env NO_CONFIGURE=1 ./autogen.sh || failed "Configuring"
+run ./configure --disable-sdl-video --disable-sdl-audio --with-gtk=no \
+    --without-mon --without-esd --disable-jit || failed "Configuring"
 
 flags="-g -O2 -fPIC -fno-strict-aliasing -fno-strict-overflow -D_REENTRANT -DBLUE_LIBRARY"
 # The sources the system decides; Blue's own where there is one.
@@ -55,11 +61,8 @@ sys="video_blue.cpp open_blue.cpp pause_blue.cpp BlueEmuAPI.cpp BlueDisk.cpp Blu
      serial_unix.cpp ether_unix.cpp Linux/scsi_linux.cpp
      ../dummy/prefs_editor_dummy.cpp $audio $clip"
 mkdir -p obj
-if ! make -j"${JOBS:-4}" library CXXFLAGS="$flags" CFLAGS="-g -O2 -fPIC" \
-        SYSSRCS="$(echo $sys)" LIBS="-lpthread -lm -lX11 -lasound -lcurl" >> "$out/build.log" 2>&1; then
-    grep -E "error|undefined" "$out/build.log" | head -20 >&2
-    echo "Building SheepRazor failed; see $out/build.log" >&2
-    exit 1
-fi
+say "compiling"
+run make -j"${JOBS:-4}" library CXXFLAGS="$flags" CFLAGS="-g -O2 -fPIC" \
+        SYSSRCS="$(echo $sys)" LIBS="-lpthread -lm -lX11 -lasound -lcurl" || failed "Compiling"
 cp libSheepRazor.so "$lib"
 echo "$stamp" > "$out/stamp"

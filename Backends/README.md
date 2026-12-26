@@ -11,6 +11,10 @@ submodule when it is missing and builds the emulator as a library), the
 emulator as a submodule, and `patches/` applied to a copy of it, so that the
 submodule stays easy to update.
 
+A `build.sh` says what it is doing: it sources `Common/build-steps.sh`, names
+each step with `say` and runs long commands with `run`, which shows their output
+and keeps it in `obj-emulator/build.log`.
+
 ## The emulator's process
 
 The emulator is a library that provides the calls of `Common/BlueEmu.h`, and it
