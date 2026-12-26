@@ -349,14 +349,24 @@ static NSData *LibraryVolume(void)
           blueEmu->Open([path bytes]);
           [names setObject: name forKey: arriving];
           [timer invalidate];
+          [status setStringValue:
+            [NSString stringWithFormat: @"Inserted %@.", arriving]];
           [self label];
           return;
         }
     }
-  if (++waited > 120)
+  /* A slow server can take minutes; say that it is still being tried. */
+  if (++waited > 1200)
     {
       [timer invalidate];
       [status setStringValue: @"The environment could not read that disk."];
+    }
+  else if (waited >= 6)
+    {
+      [status setStringValue: [NSString stringWithFormat:
+        waited < 40 ? @"Reading the disk... %d s"
+                    : @"The server is slow. Still trying... %d s",
+        waited / 2]];
     }
 }
 
@@ -381,7 +391,7 @@ static NSData *LibraryVolume(void)
       [arrival invalidate];
     }
   [status setStringValue: error ?: [NSString stringWithFormat:
-    @"Inserted %@.", [item objectForKey: @"title"]]];
+    @"Reading %@...", [item objectForKey: @"title"]]];
   [self label];
 }
 
@@ -635,7 +645,7 @@ static void CommandKey(int code)
 
 - (void) fetched: (NSString *)error
 {
-  [status setStringValue: error ?: @"Inserted Infinite HD."];
+  [status setStringValue: error ?: @"Reading Infinite HD..."];
   if (error == nil)
     {
       [self awaitVolume: @"Infinite HD"];

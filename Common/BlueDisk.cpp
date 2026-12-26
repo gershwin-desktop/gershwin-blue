@@ -163,7 +163,7 @@ static size_t Receive(char *p, size_t size, size_t count, void *into)
 static bool Get(BlueDisk *d, const std::string &url, const char *range,
                 Body *body, long expect)
 {
-  for (int attempt = 0; attempt < 3; attempt++)
+  for (int attempt = 0; attempt < 6; attempt++)
     {
       long status = 0;
 
@@ -174,7 +174,11 @@ static bool Get(BlueDisk *d, const std::string &url, const char *range,
       curl_easy_setopt(d->curl, CURLOPT_FOLLOWLOCATION, 1L);
       curl_easy_setopt(d->curl, CURLOPT_PROTOCOLS_STR, "https");
       curl_easy_setopt(d->curl, CURLOPT_NOSIGNAL, 1L);
-      curl_easy_setopt(d->curl, CURLOPT_CONNECTTIMEOUT, 15L);
+      curl_easy_setopt(d->curl, CURLOPT_CONNECTTIMEOUT, 10L);
+      /* A server that says nothing is asked again soon: the guest waits for
+         this piece, and a redirect may lead elsewhere the next time. */
+      curl_easy_setopt(d->curl, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+      curl_easy_setopt(d->curl, CURLOPT_LOW_SPEED_TIME, 10L);
       curl_easy_setopt(d->curl, CURLOPT_TIMEOUT, 60L);
       curl_easy_setopt(d->curl, CURLOPT_WRITEFUNCTION, Receive);
       curl_easy_setopt(d->curl, CURLOPT_WRITEDATA, body);
@@ -197,7 +201,7 @@ static bool Get(BlueDisk *d, const std::string &url, const char *range,
       /* A server that is busy is given time. */
       if (status == 429 || status >= 500)
         {
-          sleep(2 << attempt);
+          sleep(2 << (attempt < 3 ? attempt : 3));
         }
     }
   return false;
