@@ -234,10 +234,11 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   BlueClipboardSync();
 }
 
-/* The startup window closing leaves Blue with its menus only. */
+/* The startup window closing leaves Blue with its menus only, or with the
+   screen window, which GNUstep may not count yet. */
 - (BOOL) applicationShouldTerminateAfterLastWindowClosed: (NSApplication *)app
 {
-  return [self wholeScreen];
+  return [self wholeScreen] && ![screenWindow isVisible];
 }
 
 - (void) bootTick: (NSTimer *)tick
