@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 Simon Peter
  *
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
 /*
@@ -74,8 +74,8 @@
     }
   [[NSFileManager defaultManager] createDirectoryAtPath: vm
     withIntermediateDirectories: YES attributes: nil error: NULL];
-  /* Blue's window is three quarters of the host's screen: a guest screen of
-     that size is shown pixel for pixel. */
+  /* Blue shows the guest's screen at its own size in a window, so leave the
+     window some of the host's screen. */
   BlueExecutorConfigure([program fileSystemRepresentation],
                         [shared fileSystemRepresentation],
                         MAX((int)(screen.width * 0.75), 512),

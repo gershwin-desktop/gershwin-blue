@@ -24,6 +24,13 @@ Not offered: a window for each guest window, Gershwin's menu bar, opening a
 file from Gershwin, disks and CDs from the library, system versions, network,
 PowerPC-only programs, and the guest's own pointer shapes.
 
+## Known problem
+
+A large word processor tried here starts only once: after it has written its
+preferences, Executor crashes when it is started again, and Blue quits.  The
+unpatched Executor does the same.  Deleting what it wrote in
+`vm/.executor/System Folder/Preferences`, in the backend's folder, helps.
+
 ## Updating Executor
 
     git -C Backends/Executor2000/executor fetch
@@ -33,6 +40,10 @@ PowerPC-only programs, and the guest's own pointer shapes.
 If a patch no longer applies, the build names it.
 
 ## License
+
+The files that run inside Blue (the bundle's class and `Emulator/client.*`
+and `blue_shm.h`) are BSD-2-Clause; the front end in `Emulator/front/`, which
+is built into the emulator, is GPL 2 or later.
 
 Executor is under an MIT style license (see its `COPYING`); the debugger built
 into it, cxmon, is GPL 2 or later, so the program as built is too.
