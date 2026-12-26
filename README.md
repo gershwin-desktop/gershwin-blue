@@ -27,6 +27,7 @@ build both, make that line `BACKENDS ?= SheepRazor BasiliskII`.
 | --- | --- | --- |
 | SheepRazor | PowerPC | [SheepRazor](https://github.com/ibraud/SheepRazor) |
 | BasiliskII | 68k | [Basilisk II](https://github.com/kanjitalk755/macemu) |
+| Previous | 68030 and 68040 workstations | [Previous](https://sourceforge.net/projects/previous/) |
 | MiniVMac | 68000, System 6 | [Mini vMac](https://github.com/mihaip/minivmac) |
 | DingusPPC | PowerPC, a whole G3 computer | [DingusPPC](https://github.com/dingusdev/dingusppc) |
 | Executor2000 | 68k, without a ROM or disk | [Executor 2000](https://github.com/autc04/executor) |

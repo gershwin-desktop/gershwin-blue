@@ -1,0 +1,236 @@
+/*
+ * Copyright (c) 2026 Simon Peter
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+/* The backend for NeXT computers, around the Previous emulator. */
+
+#import "BlueBackend.h"
+
+/* Where Infinite Mac keeps them, pinned to what Blue was tried with. */
+static NSString * const RomFolder = @"https://raw.githubusercontent.com/mihaip/"
+  @"infinite-mac/176bc6cf402a937a32606e3d37883fcfe68fde34/src/Data/";
+static NSString * const DiskFolder = @"https://github.com/mihaip/infinite-mac/"
+  @"releases/download/next-disk-images-2025-08-14/";
+
+/* Mac key codes; the emulator takes 127 for the power key. */
+enum { ReturnKey = 36, PowerKey = 127 };
+
+/* The machines, as Previous's own settings for each have them. */
+typedef struct
+{
+  int type;             /* 0 NeXT Computer, 2 NeXTstation */
+  BOOL turbo, colour;
+  int cpu, mhz, fpu;
+  int memory;           /* of each of the four banks, in MB */
+  NSString *rom, *romSum;
+  unsigned romSize;
+} Machine;
+
+@interface PreviousBackend : NSObject <BlueBackend>
+@end
+
+@implementation PreviousBackend
+{
+  const BlueEmuAPI *emu;
+  NSString *system;
+}
+
+- (instancetype) init
+{
+  if ((self = [super init]))
+    {
+      emu = BlueEmuGetAPI();
+      system = [[self systems] firstObject];
+    }
+  return self;
+}
+
+- (NSString *) name
+{
+  return @"Previous";
+}
+
+- (const BlueEmuAPI *) emulator
+{
+  return emu;
+}
+
+- (BOOL) showsWholeScreen
+{
+  return YES;
+}
+
+- (NSArray *) systems
+{
+  return @[ @"NeXTSTEP 3.3", @"OPENSTEP 4.2", @"NeXTSTEP 2.1",
+            @"NeXTSTEP 1.0a" ];
+}
+
+- (void) useSystem: (NSString *)chosen
+{
+  system = [chosen copy];
+}
+
+- (Machine) machine
+{
+  if ([system isEqualToString: @"NeXTSTEP 1.0a"])
+    {
+      return (Machine){ 0, NO, NO, 3, 25, 68882, 16, @"NeXT-Rev_1.0_v41.rom",
+        @"bdccecc045c1af09d0962e02e30e737e8571a81ec6a4458be63d57189d79eb92",
+        65536 };
+    }
+  if ([system isEqualToString: @"NeXTSTEP 2.1"])
+    {
+      return (Machine){ 2, NO, NO, 4, 25, 68040, 8, @"NeXT-Rev_2.5_v66.rom",
+        @"1b753890b67095b73e104c939ddf62eca9e7d0aedde5108e3893b0ed9d8000a4",
+        131072 };
+    }
+  return (Machine){ 2, YES, YES, 4, 40, 68040, 32, @"NeXT-Rev_3.3_v74.rom",
+    @"d6d1bb6ec22eb7e8b5ce847012e46d026fea8088bade3a997f59076b86ae4ba2",
+    131072 };
+}
+
+- (NSString *) disk
+{
+  return [system stringByAppendingPathExtension: @"dsk"];
+}
+
+/* The archive's name, what is in it, its checksum, size and size unpacked. */
+- (NSArray *) image
+{
+  NSDictionary *images = @{
+    @"NeXTSTEP 3.3": @[ @"NeXTSTEP.3.3.HD.dsk.zip", @"NeXTSTEP 3.3 HD.dsk",
+      @"2004303bd965426dcf353352dadb06ad30f5ee05c79043fc936ce9bee3567f3c",
+      @85990245, @"1.1 GB" ],
+    @"OPENSTEP 4.2": @[ @"OPENSTEP.4.2.HD.dsk.zip", @"OPENSTEP 4.2 HD.dsk",
+      @"16e5475dafdc36bfc56dbc17719e491a53312f5b8c4bf54079f8e4261dcbedee",
+      @102151486, @"2 GB" ],
+    @"NeXTSTEP 2.1": @[ @"NeXTStep.2.1.HD.dsk.zip", @"NeXTStep 2.1 HD.dsk",
+      @"5d6b6047e2213c56fdbfccecf3b57eccd3a296a331cf4ff8579f12c150551629",
+      @91829795, @"2 GB" ],
+    @"NeXTSTEP 1.0a": @[ @"NeXTStep.1.0a.HD.dsk.zip", @"NeXTStep 1.0a HD.dsk",
+      @"9e4cba9b46fbea4ce1555383ab924f984fa1607bdc9f3fcf12d605dc21414e0d",
+      @69729064, @"1 GB" ] };
+
+  return [images objectForKey: system];
+}
+
+- (NSArray *) downloads
+{
+  Machine m = [self machine];
+  NSArray *image = [self image];
+
+  return @[
+    @{ @"file": m.rom, @"what": @"machine's ROM",
+       @"url": [RomFolder stringByAppendingString: m.rom],
+       @"sha256": m.romSum, @"size": @(m.romSize) },
+    @{ @"file": [self disk], @"what": [system stringByAppendingString: @" disk"],
+       @"url": [DiskFolder stringByAppendingString: [image objectAtIndex: 0]],
+       @"sha256": [image objectAtIndex: 2], @"size": [image objectAtIndex: 3],
+       @"member": [image objectAtIndex: 1] } ];
+}
+
+- (NSString *) downloadQuestion
+{
+  NSArray *image = [self image];
+
+  return [NSString stringWithFormat:
+    @"It needs a ROM and a %@ disk, which are not on this computer. Blue "
+    @"can download them from Infinite Mac (about %d MB, %@ once unpacked).",
+    system, (int)([[image objectAtIndex: 3] intValue] / 1000000),
+    [image objectAtIndex: 4]];
+}
+
+- (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
+                      drives: (NSArray *)drives screen: (NSSize)screen
+{
+  Machine m = [self machine];
+  NSString *rom = [folder stringByAppendingPathComponent: m.rom];
+  NSString *cfg = [NSString stringWithFormat:
+    @"[ConfigDialog]\nbShowConfigDialogAtStartup = FALSE\n"
+    @"[Screen]\nnMonitorType = 0\nbShowStatusbar = FALSE\n"
+    @"[Sound]\nbEnableMicrophone = FALSE\nbEnableSound = TRUE\n"
+    @"[Memory]\nnMemoryBankSize0 = %d\nnMemoryBankSize1 = %d\n"
+    @"nMemoryBankSize2 = %d\nnMemoryBankSize3 = %d\n"
+    @"[Boot]\nnBootDevice = 1\nbEnableDRAMTest = FALSE\n"
+    @"bEnableSoundTest = FALSE\nbEnableSCSITest = FALSE\n"
+    @"bVerbose = FALSE\nbVisible = FALSE\n"
+    @"[HardDisk]\nszImageName0 = %@\nnDeviceType0 = 1\n"
+    @"bDiskInserted0 = TRUE\nbWriteProtected0 = FALSE\n"
+    /* The guest mounts "shared" over NFS from the server "nfs". */
+    @"[Ethernet]\nbEthernetConnected = TRUE\nnHostInterface = 0\n"
+    @"szNFSPathName0 = %@\nszNFSHostName0 = nfs\n"
+    @"[ROM]\nszRom030FileName = %@\nszRom040FileName = %@\n"
+    @"szRomTurboFileName = %@\n"
+    @"[Printer]\nbPrinterConnected = FALSE\nszPrintToFileName = %@\n"
+    @"[System]\nnMachineType = %d\nbColor = %@\nbTurbo = %@\n"
+    @"bNBIC = %@\nnSCSI = %@\nnRTC = %@\nnCpuLevel = %d\nnCpuFreq = %d\n"
+    @"bCompatibleCpu = TRUE\nbRealtime = FALSE\nnDSPType = 2\n"
+    @"bDSPMemoryExpansion = %@\nn_FPUType = %d\nbCompatibleFPU = TRUE\n"
+    @"bMMU = TRUE\n"
+    @"[Dimension]\nbEnabled0 = FALSE\nbEnabled1 = FALSE\n"
+    @"bEnabled2 = FALSE\n",
+    m.memory, m.memory, m.memory, m.memory,
+    [folder stringByAppendingPathComponent: [self disk]],
+    shared, rom, rom, rom, folder,
+    m.type, m.colour ? @"TRUE" : @"FALSE", m.turbo ? @"TRUE" : @"FALSE",
+    m.type == 0 ? @"TRUE" : @"FALSE", m.type == 0 ? @"FALSE" : @"TRUE",
+    m.turbo ? @"TRUE" : @"FALSE", m.cpu, m.mhz,
+    m.type == 0 ? @"FALSE" : @"TRUE", m.fpu];
+
+  if (![cfg writeToFile: [folder stringByAppendingPathComponent: @"previous.cfg"]
+             atomically: YES encoding: NSUTF8StringEncoding error: NULL])
+    {
+      return @"Blue could not write the emulator's settings.";
+    }
+  if (!emu->Start([folder fileSystemRepresentation]))
+    {
+      return @"The emulator could not be started.";
+    }
+  return nil;
+}
+
+/* The screen is worth seeing from the start: it shows the machine booting. */
+- (BOOL) booted
+{
+  return emu->Serial() > 0;
+}
+
+- (void) tap: (int)key
+{
+  emu->Key(key, 1);
+  [NSThread sleepForTimeInterval: 0.2];
+  emu->Key(key, 0);
+}
+
+- (void) shutDown
+{
+  if (!emu->Running())
+    {
+      return;
+    }
+  emu->SetPaused(0);
+  /* The power key brings up the system's panel that asks whether to. */
+  [self tap: PowerKey];
+  [NSThread sleepForTimeInterval: 3.0];
+  if ([system isEqualToString: @"NeXTSTEP 1.0a"])
+    {
+      /* There Return cancels, so "Power Off" has to be clicked. */
+      emu->MouseMove(611, 348);
+      emu->MouseButton(1);
+      [NSThread sleepForTimeInterval: 0.2];
+      emu->MouseButton(0);
+    }
+  else
+    {
+      [self tap: ReturnKey];
+    }
+  for (int i = 0; i < 600 && emu->Running(); i++)
+    {
+      [NSThread sleepForTimeInterval: 0.1];
+    }
+  NSLog(@"Blue: the guest %@", emu->Running() ? @"did not shut down" : @"has shut down");
+}
+@end

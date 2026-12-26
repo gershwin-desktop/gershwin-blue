@@ -1,0 +1,40 @@
+# Previous backend
+
+Runs the system software of the 68030 and 68040 workstations that
+[Previous](https://sourceforge.net/projects/previous/) emulates. It is not
+built by default: add `Previous` to the `BACKENDS` line of the top
+`GNUmakefile`, or run `make BACKENDS="SheepRazor Previous"`.
+
+Building it also needs `libsdl3-dev`, `libpng-dev`, `zlib1g-dev`, `cmake` and
+`subversion`.
+
+## What differs from the other backends
+
+The guest is one screen of 1120x832 in one window, with its own menus. There
+are no separate windows, no menus in Gershwin's menu bar, no shared clipboard,
+no opening of files or dropping them on the guest, and no disk and CD library.
+
+- Files in `~/Blue Environment Shared` are under `/Net/nfs` in the guest.
+- The guest's pointer moves when you click or drag, not while you hover.
+- There is one mouse button.
+- Blue asks before it downloads a ROM and a disk for the chosen system. The
+  disks are 1 to 2 GB once unpacked, and what the guest writes stays in them.
+
+## Updating Previous
+
+Previous is kept in Subversion, so it is not a submodule. `build.sh` exports
+the revision named in `upstream.revision` into `previous/`, which is never
+edited, and applies `patches/` to a copy. To move to a newer one:
+
+    echo <revision> > Backends/Previous/upstream.revision
+    make BACKENDS=Previous
+
+If the patch no longer applies, the build says so; redo it against the new
+sources and save it again with `git diff`.
+
+## License
+
+Previous is under the GNU General Public License, version 2 or later, as Blue.
+Its NeXTdimension graphics board is left out of the build, because the i860
+emulator it needs is licensed for non-commercial use only. The ROM images that
+Previous's sources carry are removed after the export and are not part of Blue.

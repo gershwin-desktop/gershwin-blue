@@ -1,0 +1,201 @@
+Allow building as a library
+
+With -DBLUE_LIBRARY=1 Previous becomes a shared library whose host provides
+the window, events and dialogs from files in src/blue/.  The NeXTdimension
+board is left out, its i860 emulator having a license for non-commercial use.
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 31e9fc4..aeaec97 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -51,12 +51,24 @@ add_subdirectory(softfloat)
+ add_subdirectory(gui-sdl)
+ add_subdirectory(cpu)
+ add_subdirectory(dsp)
+-add_subdirectory(dimension)
++if(BLUE_LIBRARY)
++	# Without the NeXTdimension board: its i860 emulator has a license that
++	# the GNU GPL does not allow to be combined with.
++else()
++	add_subdirectory(dimension)
++endif()
+ add_subdirectory(slirp)
+-add_subdirectory(ditool)
++if(NOT BLUE_LIBRARY)
++	add_subdirectory(ditool)
++endif()
+ 
+ # When building for macOS, add specific sources
+-if(ENABLE_OSX_BUNDLE)
++if(BLUE_LIBRARY)
++	# The emulator as a library inside a host program, whose files in blue/
++	# take the place of the window, the dialogs and the status bar.
++	file(GLOB BLUE_SOURCES blue/*.c blue/*.cpp)
++	add_library(${APP_NAME} SHARED ${SOURCES} ${BLUE_SOURCES})
++elseif(ENABLE_OSX_BUNDLE)
+ 	add_executable(${APP_NAME} MACOSX_BUNDLE ${GUIOSX_RSRCS} ${SOURCES} ${GUIOSX_SOURCES})
+ 	set_target_properties(${APP_NAME} PROPERTIES MACOSX_BUNDLE_INFO_PLIST
+ 			      ${CMAKE_CURRENT_SOURCE_DIR}/gui-osx/Info-Previous.plist)
+@@ -115,7 +127,12 @@ else()
+ 	add_executable(${APP_NAME} ${SOURCES})
+ endif(ENABLE_OSX_BUNDLE)
+ 
+-target_link_libraries(${APP_NAME} Debug GuiSdl UaeCpu DSP Dimension Slirp SoftFloat ${SDL3_LIBRARIES})
++if(BLUE_LIBRARY)
++	# The parts need each other.
++	target_link_libraries(${APP_NAME} -Wl,--start-group Debug GuiSdl UaeCpu DSP Slirp SoftFloat -Wl,--end-group ${SDL3_LIBRARIES} -Wl,--no-undefined)
++else()
++	target_link_libraries(${APP_NAME} Debug GuiSdl UaeCpu DSP Dimension Slirp SoftFloat ${SDL3_LIBRARIES})
++endif()
+ 
+ if(Math_FOUND AND NOT APPLE)
+ 	target_link_libraries(${APP_NAME} ${MATH_LIBRARY})
+@@ -147,7 +164,9 @@ if(HAIKU)
+ 	target_link_libraries(${APP_NAME} network)
+ endif(HAIKU)
+ 
+-if(ENABLE_OSX_BUNDLE)
++if(BLUE_LIBRARY)
++	# The host program installs it.
++elseif(ENABLE_OSX_BUNDLE)
+ 	install(TARGETS ${APP_NAME} BUNDLE DESTINATION /Applications)
+ else()
+ 	install(TARGETS ${APP_NAME} RUNTIME DESTINATION ${BINDIR})
+diff --git a/src/NextBus.cpp b/src/NextBus.cpp
+index 6b85382..3b58aa5 100644
+--- a/src/NextBus.cpp
++++ b/src/NextBus.cpp
+@@ -179,10 +179,12 @@ extern "C" {
+         
+         for (int i = 0; i < ND_MAX_BOARDS; i++) {
+             remove_board(ND_SLOT(i));
++#ifndef BLUE_LIBRARY
+             if (ConfigureParams.Dimension.board[i].bEnabled && ConfigureParams.System.nMachineType != NEXT_STATION) {
+                 Log_Printf(LOG_WARN, "[NextBus] NeXTdimension board at slot %i", ND_SLOT(i));
+                 insert_board(new NextDimension(ND_SLOT(i)));
+             }
++#endif
+         }
+     }
+     
+diff --git a/src/dimension/dimension.hpp b/src/dimension/dimension.hpp
+index 4c7b00c..e2ae319 100644
+--- a/src/dimension/dimension.hpp
++++ b/src/dimension/dimension.hpp
+@@ -35,6 +35,11 @@ extern "C" {
+     extern const char* nd_reports(uint64_t realTime, uint64_t hostTime);
+ #ifdef __cplusplus
+ }
++#endif
++
++/* The library is built without the board itself, so only the calls above
++   exist, as functions that do nothing. */
++#if defined(__cplusplus) && !defined(BLUE_LIBRARY)
+ 
+ #include "NextBus.hpp"
+ #include "i860.hpp"
+diff --git a/src/gui-sdl/CMakeLists.txt b/src/gui-sdl/CMakeLists.txt
+index fe2e850..5812d3c 100644
+--- a/src/gui-sdl/CMakeLists.txt
++++ b/src/gui-sdl/CMakeLists.txt
+@@ -9,13 +9,17 @@ if(CMAKE_COMPILER_IS_GNUCC OR CMAKE_C_COMPILER_ID MATCHES "Clang")
+ 	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-write-strings")
+ endif()
+ 
+-add_library(GuiSdl 
+-    sdlaudio.c sdlevent.c sdlgui.c sdlhost.c sdlkeymap.c sdlscreen.c sdlstatusbar.c
+-    dlgAbout.c dlgAdvanced.c dlgAlert.c dlgBoot.c dlgDimension.c
+-    dlgEthernet.c dlgEthernetAdvanced.c dlgNFS.c dlgFileSelect.c
+-    dlgFloppy.c dlgGraphics.c dlgKeyboard.c dlgMain.c dlgMemory.c 
+-    dlgMemoryAdvanced.c dlgMissingFile.c dlgMouse.c dlgOpticalDisk.c 
+-    dlgPrinter.c dlgRom.c dlgSCSI.c dlgSound.c dlgSystem.c
+-)
++if(BLUE_LIBRARY)
++    add_library(GuiSdl sdlaudio.c sdlhost.c sdlkeymap.c)
++else()
++    add_library(GuiSdl 
++        sdlaudio.c sdlevent.c sdlgui.c sdlhost.c sdlkeymap.c sdlscreen.c sdlstatusbar.c
++        dlgAbout.c dlgAdvanced.c dlgAlert.c dlgBoot.c dlgDimension.c
++        dlgEthernet.c dlgEthernetAdvanced.c dlgNFS.c dlgFileSelect.c
++        dlgFloppy.c dlgGraphics.c dlgKeyboard.c dlgMain.c dlgMemory.c 
++        dlgMemoryAdvanced.c dlgMissingFile.c dlgMouse.c dlgOpticalDisk.c 
++        dlgPrinter.c dlgRom.c dlgSCSI.c dlgSound.c dlgSystem.c
++    )
++endif()
+ 
+ target_link_libraries(GuiSdl PRIVATE ${SDL3_LIBRARIES})
+diff --git a/src/main.c b/src/main.c
+index 49a9660..1a7a9fc 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -42,6 +42,11 @@ const char Main_fileid[] = "Previous main.c";
+ #ifdef WIN32
+ #include "gui-win/opencon.h"
+ #endif
++#ifdef BLUE_LIBRARY
++extern void BlueEmuThreadExit(void);
++#define main previous_main
++int previous_main(int argc, char *argv[]);
++#endif
+ 
+ volatile bool bQuitProgram = false;            /* Flag to quit program cleanly */
+ volatile bool bEmulationActive = false;        /* Do not run emulation during initialization */
+@@ -387,6 +392,7 @@ static void Main_UnInit(void) {
+ /**
+  * Load initial configuration file(s)
+  */
++#ifndef BLUE_LIBRARY
+ static void Main_LoadInitialConfig(void) {
+ 	char *psGlobalConfig;
+ 
+@@ -404,6 +410,7 @@ static void Main_LoadInitialConfig(void) {
+ 	/* Now try the users configuration file */
+ 	Configuration_Load(NULL);
+ }
++#endif /* !BLUE_LIBRARY */
+ 
+ /*-----------------------------------------------------------------------*/
+ /**
+@@ -436,6 +443,9 @@ static void Main_StatusbarSetup(void) {
+  * Set signal handlers to catch signals
+  */
+ static void Main_SetSignalHandlers(void) {
++#ifdef BLUE_LIBRARY
++	return; /* They are the host program's. */
++#endif
+ #ifndef WIN32
+ 	signal(SIGPIPE, SIG_IGN);
+ #endif
+@@ -473,6 +483,10 @@ void Main_ErrorExit(const char *msg1, const char *msg2, int errval)
+ #ifdef WIN32
+ 	fputs("<press Enter to exit>\n", stderr);
+ 	(void)fgetc(stdin);
++#endif
++#ifdef BLUE_LIBRARY
++	/* Only the emulator's thread ends, not the host program. */
++	BlueEmuThreadExit();
+ #endif
+ 	exit(errval);
+ }
+@@ -480,6 +494,8 @@ void Main_ErrorExit(const char *msg1, const char *msg2, int errval)
+ /**
+  * Main
+  * 
++ * In the library argv[1] is the configuration file, the only one read.
++ * 
+  * Note: 'argv' cannot be declared const, MinGW would then fail to link.
+  */
+ int main(int argc, char *argv[])
+@@ -497,7 +513,12 @@ int main(int argc, char *argv[])
+ 	Configuration_SetDefault();
+ 
+ 	/* Now load the values from the configuration file */
++#ifdef BLUE_LIBRARY
++	snprintf(sConfigFileName, FILENAME_MAX, "%s", argv[1]);
++	Configuration_Load(NULL);
++#else
+ 	Main_LoadInitialConfig();
++#endif
+ 
+ 	/* monitor type option might require "reset" -> true */
+ 	Configuration_Apply(true);
