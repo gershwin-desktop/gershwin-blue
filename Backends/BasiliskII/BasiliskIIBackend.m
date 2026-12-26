@@ -66,6 +66,11 @@ enum { ReturnKey = 36, PowerKey = 127 };
   return YES;
 }
 
+- (BOOL) hasDrives
+{
+  return YES;
+}
+
 - (NSString *) downloadQuestion
 {
   return @"It needs a 68k Mac ROM and a System 7.5 disk, which are not on "

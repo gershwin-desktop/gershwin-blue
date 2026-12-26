@@ -40,4 +40,17 @@
 @optional
 /* Its systems can read the file system of 400K floppies. */
 - (BOOL) readsMFS;
+/* Its guests are shown as one screen in a window, for systems whose windows
+   and menus Blue cannot read.  -booted then only has to say when the screen
+   is worth showing. */
+- (BOOL) showsWholeScreen;
+/* It adds the "drives" it is given, so disks can be put into them.  Without
+   this the library is not offered. */
+- (BOOL) hasDrives;
+/* The names of the guest systems it can start, the default first.
+   Preferences offers them when there are two or more. */
+- (NSArray *) systems;
+/* The chosen one, told once, before anything else is asked of it.  Each
+   keeps its disk under a file name of its own, so that changing is safe. */
+- (void) useSystem: (NSString *)system;
 @end

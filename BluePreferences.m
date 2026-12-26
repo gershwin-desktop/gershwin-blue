@@ -17,11 +17,29 @@ NSString * const BlueMenuBarGershwin = @"native";
   NSWindow *window;
   NSPopUpButton *choice;
   NSPopUpButton *which;
+  NSPopUpButton *system;
+}
+
+- (void) label: (NSString *)text at: (CGFloat)y
+{
+  NSTextField *label = [[NSTextField alloc]
+                         initWithFrame: NSMakeRect(20, y, 90, 22)];
+
+  [label setStringValue: text];
+  [label setBezeled: NO];
+  [label setDrawsBackground: NO];
+  [label setEditable: NO];
+  [label setSelectable: NO];
+  [[window contentView] addSubview: label];
 }
 
 - (void) build
 {
-  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 340, [BlueBackendNames() count] > 1 ? 164 : 132)
+  NSArray *systems = BlueBackendSystems([_delegate backend]);
+  BOOL several = [BlueBackendNames() count] > 1;
+  CGFloat height = 132 + (several ? 32 : 0) + ([systems count] > 1 ? 32 : 0);
+
+  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 340, height)
                                        styleMask: NSTitledWindowMask
                                                   | NSClosableWindowMask
                                          backing: NSBackingStoreBuffered
@@ -31,14 +49,7 @@ NSString * const BlueMenuBarGershwin = @"native";
   /* Guest windows stay below it: BlueWindows looks for the level. */
   [window setLevel: NSFloatingWindowLevel];
 
-  NSTextField *label = [[NSTextField alloc]
-                         initWithFrame: NSMakeRect(20, 90, 90, 22)];
-  [label setStringValue: @"Menu bar:"];
-  [label setBezeled: NO];
-  [label setDrawsBackground: NO];
-  [label setEditable: NO];
-  [label setSelectable: NO];
-  [[window contentView] addSubview: label];
+  [self label: @"Menu bar:" at: 90];
 
   choice = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(115, 90, 205, 22)
                                       pullsDown: NO];
@@ -46,19 +57,29 @@ NSString * const BlueMenuBarGershwin = @"native";
   [choice addItemWithTitle: @"Gershwin"];
   [choice setTarget: self];
   [choice setAction: @selector(chosen:)];
+  /* A guest shown whole keeps its own menus. */
+  [choice setEnabled: ![_delegate wholeScreen]];
   [[window contentView] addSubview: choice];
 
-  /* Only when there is a choice of backends to build into Blue. */
-  if ([BlueBackendNames() count] > 1)
+  if ([systems count] > 1)
     {
-      NSTextField *title = [[NSTextField alloc]
-                             initWithFrame: NSMakeRect(20, 124, 90, 22)];
-      [title setStringValue: @"Backend:"];
-      [title setBezeled: NO];
-      [title setDrawsBackground: NO];
-      [title setEditable: NO];
-      [title setSelectable: NO];
-      [[window contentView] addSubview: title];
+      CGFloat y = several ? 156 : 124;
+
+      [self label: @"System:" at: y];
+      system = [[NSPopUpButton alloc]
+                 initWithFrame: NSMakeRect(115, y, 205, 22) pullsDown: NO];
+      [system addItemsWithTitles: systems];
+      [system selectItemWithTitle: BlueBackendSystem([_delegate backend])];
+      [system setToolTip: @"Used from the next start of Blue."];
+      [system setTarget: self];
+      [system setAction: @selector(system:)];
+      [[window contentView] addSubview: system];
+    }
+
+  /* Only when there is a choice of backends to build into Blue. */
+  if (several)
+    {
+      [self label: @"Backend:" at: 124];
       which = [[NSPopUpButton alloc]
                 initWithFrame: NSMakeRect(115, 124, 205, 22) pullsDown: NO];
       [which addItemsWithTitles: BlueBackendNames()];
@@ -76,7 +97,10 @@ NSString * const BlueMenuBarGershwin = @"native";
   [library setTitle: @"Library..."];
   [library setTarget: self];
   [library setAction: @selector(library:)];
-  [[window contentView] addSubview: library];
+  if ([_delegate hasDrives])
+    {
+      [[window contentView] addSubview: library];
+    }
 
   /* A suspended Mac takes no processor time. */
   NSButton *suspend = [[NSButton alloc] initWithFrame: NSMakeRect(20, 52, 180, 24)];
@@ -117,6 +141,13 @@ NSString * const BlueMenuBarGershwin = @"native";
 {
   [[NSUserDefaults standardUserDefaults] setObject: [sender titleOfSelectedItem]
                                             forKey: BlueBackendDefault];
+}
+
+- (void) system: (id)sender
+{
+  [[NSUserDefaults standardUserDefaults]
+    setObject: [sender titleOfSelectedItem]
+       forKey: BlueSystemDefault([_delegate backend])];
 }
 
 - (void) suspend: (id)sender

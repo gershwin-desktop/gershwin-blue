@@ -5,6 +5,7 @@
  */
 
 #import <AppKit/AppKit.h>
+#import "BlueBackend.h"
 
 /* The values of the "BlueMenuBar" default. */
 extern NSString * const BlueMenuBarMacOS;    /* "overlay" */
@@ -14,6 +15,9 @@ extern NSString * const BlueMenuBarGershwin; /* "native" */
 - (void) useMenuBar: (NSString *)kind;
 - (void) showScreen;
 - (void) showLibrary: (id)sender;
+- (BOOL) hasDrives;
+- (BOOL) wholeScreen;
+- (id<BlueBackend>) backend;
 @end
 
 @interface BluePreferences : NSObject

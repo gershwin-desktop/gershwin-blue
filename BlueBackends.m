@@ -32,6 +32,26 @@ NSArray *BlueBackendNames(void)
   return names;
 }
 
+NSString *BlueSystemDefault(id<BlueBackend> backend)
+{
+  return [@"BlueSystem-" stringByAppendingString: [backend name]];
+}
+
+NSArray *BlueBackendSystems(id<BlueBackend> backend)
+{
+  return [backend respondsToSelector: @selector(systems)] ? [backend systems]
+                                                          : @[];
+}
+
+NSString *BlueBackendSystem(id<BlueBackend> backend)
+{
+  NSArray *systems = BlueBackendSystems(backend);
+  NSString *chosen = [[NSUserDefaults standardUserDefaults]
+                       stringForKey: BlueSystemDefault(backend)];
+
+  return [systems containsObject: chosen] ? chosen : [systems firstObject];
+}
+
 id<BlueBackend> BlueBackendLoad(void)
 {
   NSArray *names = BlueBackendNames();
@@ -57,6 +77,10 @@ id<BlueBackend> BlueBackendLoad(void)
     {
       NSLog(@"Blue: the backend %@ did not load", name);
       return nil;
+    }
+  if ([backend respondsToSelector: @selector(useSystem:)])
+    {
+      [backend useSystem: BlueBackendSystem(backend)];
     }
   return backend;
 }

@@ -61,6 +61,11 @@ enum { ReturnKey = 36, PowerKey = 127 };
        @"size": @74324313, @"member": @"Mac OS 9.0.4 HD.dsk" } ];
 }
 
+- (BOOL) hasDrives
+{
+  return YES;
+}
+
 - (NSString *) downloadQuestion
 {
   return @"It needs a Mac OS ROM and a Mac OS 9 disk, which are not on "

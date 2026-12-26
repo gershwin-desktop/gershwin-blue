@@ -35,6 +35,7 @@ files in a folder of its own.
 A backend is a bundle whose principal class adopts `BlueBackend`
 (`Common/BlueBackend.h`) and which reaches its emulator through the calls in
 `Common/BlueEmu.h`. Blue knows nothing else about it.
+[Backends/README.md](Backends/README.md) says how to add one.
 
 ## Running
 

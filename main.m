@@ -68,6 +68,44 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   [menuBar start];
 }
 
+- (id<BlueBackend>) backend
+{
+  return backend;
+}
+
+- (BOOL) wholeScreen
+{
+  return [backend respondsToSelector: @selector(showsWholeScreen)]
+    && [backend showsWholeScreen];
+}
+
+- (BOOL) hasDrives
+{
+  return [backend respondsToSelector: @selector(hasDrives)]
+    && [backend hasDrives];
+}
+
+/* The menu where there are no menus of the guest's to show. */
+- (void) ownMenu
+{
+  NSMenu *main = [[NSMenu alloc] initWithTitle: @"Blue"];
+  NSMenu *blue = [[NSMenu alloc] initWithTitle: @"Blue"];
+
+  [blue addItemWithTitle: @"Preferences..."
+                  action: @selector(showPreferences:) keyEquivalent: @","];
+  if ([self hasDrives])
+    {
+      [blue addItemWithTitle: @"Disks and CDs..."
+                      action: @selector(showLibrary:) keyEquivalent: @""];
+    }
+  [blue addItemWithTitle: @"Quit" action: @selector(terminate:)
+           keyEquivalent: @"q"];
+  [main setSubmenu: blue
+           forItem: [main addItemWithTitle: @"Blue" action: NULL
+                             keyEquivalent: @""]];
+  [NSApp setMainMenu: main];
+}
+
 /* The action of Blue's "Preferences..." menu item, and of a secondary click
    on the Mac OS menu bar, where there is no Blue menu. */
 - (void) showPreferences: (id)sender
@@ -80,7 +118,7 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
 
 - (void) showLibrary: (id)sender
 {
-  if (!ready)
+  if (!ready || ![self hasDrives])
     {
       return;
     }
@@ -130,8 +168,16 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
                        stringForKey: BlueMenuBarDefault];
 
   ready = YES;
-  [self useMenuBar: [stored isEqualToString: BlueMenuBarGershwin]
-                      ? BlueMenuBarGershwin : BlueMenuBarMacOS];
+  if ([self wholeScreen])
+    {
+      [self ownMenu];
+      [self showScreen];
+    }
+  else
+    {
+      [self useMenuBar: [stored isEqualToString: BlueMenuBarGershwin]
+                          ? BlueMenuBarGershwin : BlueMenuBarMacOS];
+    }
   [startup close];
 }
 
@@ -171,7 +217,7 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
 /* The startup window closing leaves Blue with its menus only. */
 - (BOOL) applicationShouldTerminateAfterLastWindowClosed: (NSApplication *)app
 {
-  return NO;
+  return [self wholeScreen];
 }
 
 - (void) bootTick: (NSTimer *)tick
@@ -225,7 +271,8 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   media = [[BlueMedia alloc] initWithFolder: [self folder]
     readsMFS: [backend respondsToSelector: @selector(readsMFS)]
                 && [backend readsMFS]];
-  if ([[NSUserDefaults standardUserDefaults] boolForKey: BlueInfiniteHDDefault])
+  if ([self hasDrives]
+      && [[NSUserDefaults standardUserDefaults] boolForKey: BlueInfiniteHDDefault])
     {
       [startup show: @"Fetching Infinite HD..." fraction: 0];
       NSString *missing = [media insertInfiniteHDNow];
@@ -248,8 +295,11 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
     }
   started = YES;
   /* Also while starting: the Mac may have something to ask. */
-  windows = [[BlueWindows alloc] init];
-  [windows start];
+  if (![self wholeScreen])
+    {
+      windows = [[BlueWindows alloc] init];
+      [windows start];
+    }
   bootStart = [NSDate date];
   bootTimer = [NSTimer scheduledTimerWithTimeInterval: 0.5 target: self
     selector: @selector(bootTick:) userInfo: nil repeats: YES];
