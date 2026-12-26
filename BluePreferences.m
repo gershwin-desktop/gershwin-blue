@@ -5,7 +5,10 @@
  */
 
 #import "BluePreferences.h"
+
 #import "BlueBackends.h"
+
+#include <X11/Xlib.h>
 
 NSString * const BlueMenuBarMacOS = @"overlay";
 NSString * const BlueMenuBarGershwin = @"native";
@@ -26,7 +29,7 @@ NSString * const BlueMenuBarGershwin = @"native";
                                            defer: NO];
   [window setTitle: @"Preferences"];
   [window setReleasedWhenClosed: NO];
-  /* Above the overlay's menu, which would otherwise cover it. */
+  /* Guest windows stay below it: BlueWindows looks for the level. */
   [window setLevel: NSFloatingWindowLevel];
 
   NSTextField *label = [[NSTextField alloc]
@@ -100,7 +103,24 @@ NSString * const BlueMenuBarGershwin = @"native";
     }
   [choice selectItemAtIndex: [kind isEqualToString: BlueMenuBarGershwin] ? 1 : 0];
   [NSApp activateIgnoringOtherApps: YES];
+  [self standApart];
   [window makeKeyAndOrderFront: nil];
+}
+
+/* A press in a window makes the window manager raise the other undecorated
+   windows of the same process, which here are the guest's: they would cover
+   this one and take the click.  Without a process ID it is left alone. */
+- (void) standApart
+{
+  Display *dpy = XOpenDisplay(NULL);
+
+  if (dpy == NULL)
+    {
+      return;
+    }
+  XDeleteProperty(dpy, (Window)(uintptr_t)[window windowRef],
+                  XInternAtom(dpy, "_NET_WM_PID", False));
+  XCloseDisplay(dpy);
 }
 
 - (void) backend: (id)sender

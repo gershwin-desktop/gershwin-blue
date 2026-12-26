@@ -45,6 +45,20 @@ static BOOL IsInFront(uint32_t address)
   return NO;
 }
 
+/* A panel of Blue's own, such as Preferences, which raising the guest's
+   windows would cover. */
+static BOOL PanelOpen(void)
+{
+  for (NSWindow *w in [NSApp windows])
+    {
+      if ([w isVisible] && [w level] == NSFloatingWindowLevel)
+        {
+          return YES;
+        }
+    }
+  return NO;
+}
+
 @interface BlueWindow : NSWindow
 {
 @public
@@ -295,7 +309,7 @@ BLUE_FILES_DROP_METHODS
     }
   if (![now isEqual: order])
     {
-      [self restack: now raise: added || [NSApp isActive]];
+      [self restack: now raise: (added || [NSApp isActive]) && !PanelOpen()];
       order = now;
     }
 }
