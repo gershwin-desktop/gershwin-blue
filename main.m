@@ -10,6 +10,7 @@
 #import "BlueClipboard.h"
 #import "BlueBackends.h"
 #import "BlueFiles.h"
+#import "BlueGuest.h"
 #import "BlueNativeMenuBar.h"
 #import "BlueOverlayMenuBar.h"
 #import "BluePreferences.h"
@@ -79,9 +80,12 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
     {
       NSSize host = [[NSScreen mainScreen] frame].size;
 
+      /* The screen's size is in pixels, a window's content in points. */
+      CGFloat part = 0.75 / BlueScale();
+
       screenWindow = [[NSWindow alloc]
-        initWithContentRect: NSMakeRect(0, 0, host.width * 0.75,
-                                        host.height * 0.75)
+        initWithContentRect: NSMakeRect(0, 0, host.width * part,
+                                        host.height * part)
                   styleMask: NSTitledWindowMask | NSClosableWindowMask
                     backing: NSBackingStoreBuffered
                       defer: NO];
@@ -186,11 +190,24 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
     stringByAppendingPathComponent: [backend name]];
 }
 
+/* As many pixels as fit the host's screen at BlueScale(), but no fewer than
+   the Mac can do with. */
+- (NSSize) guestScreenSize
+{
+  NSSize host = [[NSScreen mainScreen] frame].size;
+
+  return NSMakeSize(MAX(floor(host.width / BlueScale()), 640),
+                    MAX(floor(host.height / BlueScale()), 480));
+}
+
 - (void) boot
 {
+  NSLog(@"Blue: scale factor %g, Mac screen %@", BlueScale(),
+        NSStringFromSize([self guestScreenSize]));
+
   NSString *error = [backend startInFolder: [self folder]
                                     shared: BlueFilesSharedFolder()
-                                    screen: [[NSScreen mainScreen] frame].size];
+                                    screen: [self guestScreenSize]];
 
   if (error != nil)
     {

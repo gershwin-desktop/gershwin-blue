@@ -52,6 +52,10 @@ laid over the desktop (the default), or in Gershwin's. With its own menu bar,
 a secondary click on that bar shows Preferences. Preferences can also suspend
 the environment.
 
+With a UI scale factor (`GSScaleFactor`), windows, menus and the pointer are
+larger by it and the guest's screen is that much smaller, at least 640x480.
+The factor is read when Blue starts.
+
 ## Updating the emulators
 
 The submodules are never edited. Each backend's `build.sh` copies its

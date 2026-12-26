@@ -113,9 +113,7 @@ static NSWindow *GuestWindow(void)
 - (void) show: (NSRect)guestRect in: (NSWindow *)window
 {
   BlueGuestView *view = [window contentView];
-  CGFloat screen = NSHeight([[NSScreen mainScreen] frame]);
-  NSRect frame = NSMakeRect(NSMinX(guestRect), screen - NSMaxY(guestRect),
-                            NSWidth(guestRect), NSHeight(guestRect));
+  NSRect frame = BlueHostFrame(guestRect);
 
   [view setRep: BlueGuestCrop(guestRect)];
   if (NSEqualRects([window frame], frame) == NO || [window isVisible] == NO)
@@ -141,7 +139,11 @@ static NSWindow *GuestWindow(void)
       NSPoint p = BlueGuestPointer();
       blueEmu->MouseMove(p.x, p.y);
     }
-  CGFloat width = NSWidth([[NSScreen mainScreen] frame]);
+  int width = 0, height = 0;
+
+  blueEmu->Lock();
+  blueEmu->Screen(&width, &height);
+  blueEmu->Unlock();
 
   /* The Mac's menu bar belongs on screen only while Blue is in front. */
   if (![NSApp isActive] && !open && !buttonDown)

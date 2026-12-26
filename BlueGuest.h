@@ -8,6 +8,12 @@
 
 /* The running Mac OS, as the emulator built into Blue shows it. */
 
+/* How many host pixels one Mac pixel takes each way: GSScaleFactor as it was
+   when Blue started, as the Mac's screen is sized for it then. */
+CGFloat BlueScale(void);
+/* The window frame, in host pixels, that shows this part of the Mac screen. */
+NSRect BlueHostFrame(NSRect guestRect);
+
 /* Moves the mouse there and presses its button. */
 void BlueGuestPress(int x, int y);
 /* Where the host's pointer is, in the Mac's coordinates. */
@@ -16,7 +22,11 @@ NSData *BlueGuestPeek(uint32_t address, unsigned length);
 /* A big-endian number of up to four bytes; 0 when it cannot be read. */
 uint32_t BlueGuestRead(uint32_t address, unsigned length);
 
-/* Part of the guest screen, in its coordinates. */
+/* The whole guest screen, one pixel for each of the Mac's. */
+NSBitmapImageRep *BlueGuestScreenImage(void);
+/* Part of the guest screen, scaled to fill its BlueHostFrame(). */
 NSBitmapImageRep *BlueGuestCrop(NSRect rect);
-/* An image of w x h pixels as the emulator publishes them (0xAARRGGBB). */
-NSBitmapImageRep *BlueGuestImage(const uint32_t *pixels, int w, int h);
+/* The same for a w x h picture as the emulator publishes them (0xAARRGGBB),
+   whose top left corner is at x, y on the guest screen. */
+NSBitmapImageRep *BlueGuestImage(const uint32_t *pixels, int w, int h,
+                                 int x, int y);

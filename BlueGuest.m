@@ -7,7 +7,38 @@
 #import "BlueGuest.h"
 #import "BlueBackends.h"
 
+#include <math.h>
 #include <unistd.h>
+
+CGFloat BlueScale(void)
+{
+  static CGFloat scale;
+
+  if (scale == 0)
+    {
+      scale = [[NSScreen mainScreen] userSpaceScaleFactor];
+      if (scale <= 0)
+        {
+          scale = 1;
+        }
+    }
+  return scale;
+}
+
+/* Where the left or top edge of a Mac pixel falls among the host's. */
+static int Host(CGFloat guest)
+{
+  return (int)floor(guest * BlueScale() + 0.5);
+}
+
+NSRect BlueHostFrame(NSRect r)
+{
+  int left = Host(NSMinX(r)), top = Host(NSMinY(r));
+  int right = Host(NSMaxX(r)), bottom = Host(NSMaxY(r));
+
+  return NSMakeRect(left, NSHeight([[NSScreen mainScreen] frame]) - bottom,
+                    right - left, bottom - top);
+}
 
 void BlueGuestPress(int x, int y)
 {
@@ -21,7 +52,9 @@ NSPoint BlueGuestPointer(void)
 {
   NSPoint p = [NSEvent mouseLocation];
 
-  return NSMakePoint(p.x, NSHeight([[NSScreen mainScreen] frame]) - p.y);
+  return NSMakePoint(floor(p.x / BlueScale()),
+                     floor((NSHeight([[NSScreen mainScreen] frame]) - p.y)
+                           / BlueScale()));
 }
 
 NSData *BlueGuestPeek(uint32_t address, unsigned length)
@@ -51,39 +84,111 @@ uint32_t BlueGuestRead(uint32_t address, unsigned length)
   return v;
 }
 
-/* Rows of "stride" pixels, w of which are wanted. */
-static NSBitmapImageRep *Image(const uint32_t *pixels, int stride, int w, int h)
+/*
+ * What a host pixel shows: Mac pixel "first", or a mix of it and the next one
+ * with "weight" (of 256) for the next.  A host pixel is mixed only when the
+ * edge between two Mac pixels runs through it, so at whole factors none is.
+ */
+typedef struct
 {
+  int first, second, weight;
+} Sample;
+
+/* The samples for "count" host pixels from "host" on, along a row or column
+   of "size" Mac pixels that begins at Mac coordinate "guest". */
+static void Samples(Sample *out, int count, int host, int guest, int size,
+                    CGFloat scale)
+{
+  for (int i = 0; i < count; i++)
+    {
+      CGFloat from = (host + i) / scale - guest;
+      CGFloat to = (host + i + 1) / scale - guest;
+      int first = (int)floor(from + 1e-6);
+      int second = first + 1;
+      CGFloat over = to - second;
+
+      out[i].weight = over > 1e-6 ? (int)(256 * over / (to - from) + 0.5) : 0;
+      out[i].first = MAX(0, MIN(first, size - 1));
+      out[i].second = MAX(0, MIN(second, size - 1));
+    }
+}
+
+/* "weight" of 256 of b into a, in each of the four bytes. */
+static inline uint32_t Mix(uint32_t a, uint32_t b, int weight)
+{
+  uint32_t rb = ((a & 0xff00ff) * (256 - weight) + (b & 0xff00ff) * weight) >> 8;
+  uint32_t ag = (((a >> 8) & 0xff00ff) * (256 - weight)
+                 + ((b >> 8) & 0xff00ff) * weight) >> 8;
+
+  return (rb & 0xff00ff) | ((ag & 0xff00ff) << 8);
+}
+
+/* Premultiplied, with a shape that is either there or not. */
+static inline uint32_t Shaped(uint32_t pixel)
+{
+  return pixel >> 24 ? pixel : 0;
+}
+
+/* w x h Mac pixels at x, y on the guest screen, from rows of "stride"
+   pixels, as "scale" host pixels for each. */
+static NSBitmapImageRep *Image(const uint32_t *pixels, int stride, int w, int h,
+                               int x, int y, CGFloat scale)
+{
+  int left = (int)floor(x * scale + 0.5), top = (int)floor(y * scale + 0.5);
+  int wide = (int)floor((x + w) * scale + 0.5) - left;
+  int high = (int)floor((y + h) * scale + 0.5) - top;
   NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
-    initWithBitmapDataPlanes: NULL pixelsWide: w pixelsHigh: h
+    initWithBitmapDataPlanes: NULL pixelsWide: wide pixelsHigh: high
                bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
               colorSpaceName: NSDeviceRGBColorSpace
-                 bytesPerRow: w * 4 bitsPerPixel: 32];
+                 bytesPerRow: wide * 4 bitsPerPixel: 32];
   uint8_t *dst = [rep bitmapData];
+  NSMutableData *samples = [NSMutableData dataWithLength:
+    (wide + high) * sizeof(Sample)];
+  Sample *across = [samples mutableBytes], *down = across + wide;
 
-  for (int y = 0; y < h; y++)
+  Samples(across, wide, left, x, w, scale);
+  Samples(down, high, top, y, h, scale);
+  for (int j = 0; j < high; j++)
     {
-      for (int x = 0; x < w; x++, dst += 4)
-        {
-          uint32_t pixel = pixels[y * stride + x];
-          uint8_t a = pixel >> 24;
+      const uint32_t *upper = pixels + down[j].first * stride;
+      const uint32_t *lower = pixels + down[j].second * stride;
 
-          /* Premultiplied, with a shape that is either there or not. */
-          dst[0] = a ? pixel >> 16 : 0;
-          dst[1] = a ? pixel >> 8 : 0;
-          dst[2] = a ? pixel : 0;
-          dst[3] = a;
+      for (int i = 0; i < wide; i++, dst += 4)
+        {
+          Sample s = across[i];
+          uint32_t pixel = Shaped(upper[s.first]);
+
+          if (s.weight)
+            {
+              pixel = Mix(pixel, Shaped(upper[s.second]), s.weight);
+            }
+          if (down[j].weight)
+            {
+              uint32_t under = Shaped(lower[s.first]);
+
+              if (s.weight)
+                {
+                  under = Mix(under, Shaped(lower[s.second]), s.weight);
+                }
+              pixel = Mix(pixel, under, down[j].weight);
+            }
+          dst[0] = pixel >> 16;
+          dst[1] = pixel >> 8;
+          dst[2] = pixel;
+          dst[3] = pixel >> 24;
         }
     }
   return rep;
 }
 
-NSBitmapImageRep *BlueGuestImage(const uint32_t *pixels, int w, int h)
+NSBitmapImageRep *BlueGuestImage(const uint32_t *pixels, int w, int h,
+                                 int x, int y)
 {
-  return Image(pixels, w, w, h);
+  return Image(pixels, w, w, h, x, y, BlueScale());
 }
 
-NSBitmapImageRep *BlueGuestCrop(NSRect r)
+static NSBitmapImageRep *Crop(NSRect r, CGFloat scale)
 {
   NSBitmapImageRep *rep = nil;
   int w, h;
@@ -97,9 +202,19 @@ NSBitmapImageRep *BlueGuestCrop(NSRect r)
       if (!NSIsEmptyRect(r))
         {
           rep = Image(screen + (int)NSMinY(r) * w + (int)NSMinX(r), w,
-                      NSWidth(r), NSHeight(r));
+                      NSWidth(r), NSHeight(r), NSMinX(r), NSMinY(r), scale);
         }
     }
   blueEmu->Unlock();
   return rep;
+}
+
+NSBitmapImageRep *BlueGuestCrop(NSRect r)
+{
+  return Crop(r, BlueScale());
+}
+
+NSBitmapImageRep *BlueGuestScreenImage(void)
+{
+  return Crop(NSMakeRect(0, 0, CGFLOAT_MAX, CGFLOAT_MAX), 1);
 }

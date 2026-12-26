@@ -272,8 +272,8 @@ BLUE_FILES_DROP_METHODS
 - (BlueWindow *) newWindow: (NSRect)frame
 {
   BlueWindow *window = [[BlueWindow alloc] initWithContentRect: frame
-    styleMask: NSBorderlessWindowMask backing: NSBackingStoreBuffered
-        defer: NO];
+    styleMask: NSBorderlessWindowMask
+      backing: NSBackingStoreBuffered defer: NO];
   BlueWindowView *view = [[BlueWindowView alloc]
     initWithFrame: NSMakeRect(0, 0, NSWidth(frame), NSHeight(frame))];
 
@@ -299,15 +299,15 @@ BLUE_FILES_DROP_METHODS
   blueEmu->Lock();
   serial = blueEmu->Serial();
   int n = blueEmu->Windows(list, MAX_WINDOWS);
-  CGFloat screen = NSHeight([[NSScreen mainScreen] frame]);
 
   if (settle)
     {
       for (int i = 0; i < n; i++)
         {
           if (list[i].address == moved
-              && !NSEqualRects(NSMakeRect(list[i].x,
-                   screen - list[i].y - list[i].h, list[i].w, list[i].h), stale))
+              && !NSEqualRects(BlueHostFrame(NSMakeRect(list[i].x, list[i].y,
+                                                        list[i].w, list[i].h)),
+                               stale))
             {
               settle = 0;
             }
@@ -330,7 +330,7 @@ BLUE_FILES_DROP_METHODS
           continue;
         }
       NSNumber *key = @(list[i].address);
-      NSRect frame = NSMakeRect(list[i].x, screen - list[i].y - h, w, h);
+      NSRect frame = BlueHostFrame(NSMakeRect(list[i].x, list[i].y, w, h));
       BlueWindow *window = [windows objectForKey: key];
 
       if (window == nil)
@@ -358,7 +358,7 @@ BLUE_FILES_DROP_METHODS
           && (!(moving || settle) || [view rep] == nil))
         {
           window->version = version;
-          [view setRep: BlueGuestImage(pixels, w, h)];
+          [view setRep: BlueGuestImage(pixels, w, h, list[i].x, list[i].y)];
           [view setNeedsDisplay: YES];
         }
       [now addObject: key];

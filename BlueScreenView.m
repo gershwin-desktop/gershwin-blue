@@ -55,7 +55,7 @@ BLUE_FILES_DROP_METHODS
 {
   if ([[self window] isVisible])
     {
-      image = BlueGuestCrop(NSMakeRect(0, 0, CGFLOAT_MAX, CGFLOAT_MAX));
+      image = BlueGuestScreenImage();
       [self setNeedsDisplay: YES];
     }
 }
