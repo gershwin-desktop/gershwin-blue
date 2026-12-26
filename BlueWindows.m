@@ -479,6 +479,12 @@ BLUE_FILES_DROP_METHODS
     {
       BlueWindow *window = [windows objectForKey: address];
 
+      /* Activating may call back here with the order from before, which can
+         name windows that have since closed. */
+      if (window == nil)
+        {
+          continue;
+        }
       if (raise || ![window isVisible])
         {
           [window orderFront: nil];
