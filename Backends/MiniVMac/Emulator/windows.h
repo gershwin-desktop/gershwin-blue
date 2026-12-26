@@ -30,5 +30,7 @@ void BlueWindowsRead(const uint32_t *screen, int width, int height,
 /* A point where the window "address" is in the open, preferably in its title
    bar; false when there is none, or it is the front window already. */
 bool BlueWindowsPoint(uint32_t address, int *x, int *y);
+/* Whether a window is at this point. */
+bool BlueWindowsAt(int x, int y);
 
 #endif

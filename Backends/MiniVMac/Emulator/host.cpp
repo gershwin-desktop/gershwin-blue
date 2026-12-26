@@ -36,6 +36,7 @@ static std::string rom;
 /* Guarded by "mutex". */
 static std::deque<BlueInput> input;
 static uint32_t wanted = 0;             /* the window to select */
+static std::string wantedDisk;           /* the disk to open, in MacRoman */
 static int pointerX = 0, pointerY = 0;
 
 /* What has been published; guarded by "published". */
@@ -103,11 +104,14 @@ int BlueEmuPeek(uint32_t address, void *out, uint32_t length)
 struct Drive
 {
   std::string path;
-  FILE *file;                   /* drive 0 */
+  FILE *file;                   /* an image: drive 0 and the shared folder */
   BlueDisk *disk;               /* a disk of Blue's in the others */
   uint32_t looked;
+  bool image;                   /* the shared folder's */
+  bool spent;                   /* ejected, until the Mac starts again */
 };
 static std::vector<Drive> drives;
+enum { NameMax = 32 };                  /* mounted disks looked through */
 static uint32_t ticks = 0;
 
 int BlueHostDrives(void) { return (int)drives.size(); }
@@ -117,8 +121,14 @@ int BlueHostDriveOpen(int i)
   Drive &d = drives[i];
   struct stat st;
 
-  if (i == 0)
+  if (i == 0 || d.image)
     {
+      /* Drive 0 is opened when the Mac starts, or starts again. */
+      if (i == 0)
+        for (size_t k = 0; k < drives.size(); k++)
+          drives[k].spent = false;
+      if (d.spent)
+        return 0;
       d.file = fopen(d.path.c_str(), "r+b");
       return d.file != NULL ? 1 : 0;
     }
@@ -139,7 +149,7 @@ int BlueHostDriveGone(int i)
 {
   struct stat st;
 
-  if (ticks - drives[i].looked < 30)
+  if (drives[i].image || ticks - drives[i].looked < 30)
     return 0;
   drives[i].looked = ticks;
   return stat(drives[i].path.c_str(), &st) != 0;
@@ -155,6 +165,8 @@ void BlueHostDriveClose(int i, int ejected)
       fsync(fileno(d.file));
       fclose(d.file);
       d.file = NULL;
+      if (ejected)
+        d.spent = true;
     }
   if (d.disk != NULL)
     {
@@ -268,12 +280,76 @@ static void select_window(void)
   pthread_mutex_unlock(&mutex);
 }
 
+/* Where the Finder puts the icon of this disk: down the right edge, in the
+   order the disks were mounted.  False when it is not the Finder in front,
+   there is no such disk, or a window is there. */
+static bool disk_point(const std::string &name, int *x, int *y)
+{
+  uint8_t p[44];
+  uint32_t at;
+
+  if (!BlueGuestRead(0x910, p, 7) || memcmp(p, "\006Finder", 7) != 0
+      || !BlueGuestRead(0x358, p, 4))
+    return false;
+  at = ((p[1] << 16) | (p[2] << 8) | p[3]);
+  for (int i = 0; at != 0 && i < NameMax; i++)
+    {
+      uint8_t vcb[72];
+
+      if (!BlueGuestRead(at, vcb, sizeof(vcb)))
+        break;
+      if (vcb[44] == name.size() && name.size() < 28
+          && memcmp(vcb + 45, name.data(), name.size()) == 0)
+        {
+          *x = BlueScreenWidth - 40;
+          *y = 44 + 64 * i;
+          return *y < BlueScreenHeight - 80 && !BlueWindowsAt(*x, *y);
+        }
+      at = ((vcb[1] << 16) | (vcb[2] << 8) | vcb[3]);
+    }
+  return false;
+}
+
+/* The same way, a disk is opened by double clicking its icon. */
+static void open_disk(void)
+{
+  static int step = 0, x, y, wasX, wasY;
+
+  pthread_mutex_lock(&mutex);
+  if (step == 0)
+    {
+      if (!wantedDisk.empty() && disk_point(wantedDisk, &x, &y))
+        {
+          wasX = pointerX;
+          wasY = pointerY;
+          push(BlueInputMove, x, y, 0);
+          step = 1;
+        }
+      wantedDisk.clear();
+    }
+  else
+    {
+      step++;
+      if (step == 4 || step == 10)
+        push(BlueInputButton, 0, 0, 1);
+      else if (step == 7 || step == 13)
+        push(BlueInputButton, 0, 0, 0);
+      else if (step == 17)
+        {
+          push(BlueInputMove, wasX, wasY, 0);
+          step = 0;
+        }
+    }
+  pthread_mutex_unlock(&mutex);
+}
+
 void BlueHostTick(void)
 {
   ticks++;
   /* Blue shows the host's pointer. */
   BlueGlueForgetCursor();
   select_window();
+  open_disk();
 }
 
 int BlueHostInput(BlueInput *out)
@@ -383,7 +459,13 @@ int BlueEmuStart(const char *vmdir)
         rom = line + 4;
       else if (strncmp(line, "disk ", 5) == 0)
         {
-          const Drive d = { line + 5, NULL, NULL, 0 };
+          const Drive d = { line + 5, NULL, NULL, 0, false, false };
+
+          drives.push_back(d);
+        }
+      else if (strncmp(line, "shared ", 7) == 0)
+        {
+          const Drive d = { line + 7, NULL, NULL, 0, true, false };
 
           drives.push_back(d);
         }
@@ -486,9 +568,16 @@ void BlueEmuSelectWindow(uint32_t address, uint32_t)
   pthread_mutex_unlock(&mutex);
 }
 
-/* Nothing is shared with the guest, so it has nothing to be asked to open. */
-void BlueEmuOpen(const char *)
+/* Only whole disks, "Name:", can be opened. */
+void BlueEmuOpen(const char *macPath)
 {
+  const char *colon = strchr(macPath, ':');
+
+  if (colon == NULL || colon[1] != 0)
+    return;
+  pthread_mutex_lock(&mutex);
+  wantedDisk.assign(macPath, colon - macPath);
+  pthread_mutex_unlock(&mutex);
 }
 
 /* The scrap the guest's programs share: ScrapCount changes with each new

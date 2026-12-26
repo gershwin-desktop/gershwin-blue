@@ -202,6 +202,18 @@ bool BlueWindowsPoint(uint32_t address, int *x, int *y)
   return false;
 }
 
+bool BlueWindowsAt(int x, int y)
+{
+  std::vector<GuestWindow> windows;
+
+  read_list(windows);
+  for (size_t i = 0; i < windows.size(); i++)
+    if (x >= windows[i].bounds.left && x < windows[i].bounds.right
+        && y >= windows[i].bounds.top && y < windows[i].bounds.bottom)
+      return true;
+  return false;
+}
+
 /* What each window looked like where it was last in the open. */
 struct Kept
 {

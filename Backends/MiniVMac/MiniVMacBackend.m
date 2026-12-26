@@ -9,6 +9,8 @@
 #import "BlueBackend.h"
 
 #include <string.h>
+#include "BlueMacName.h"
+#include "BlueSharedVolume.h"
 
 /* Where Infinite Mac keeps them, pinned to what Blue was tried with. */
 #define INFINITE_MAC @"https://raw.githubusercontent.com/mihaip/" \
@@ -30,6 +32,7 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
   const BlueEmuAPI *emu;
   NSDate *finderSince;
   BOOL up;
+  NSString *volume;             /* the shared folder as a disk */
 }
 
 - (instancetype) init
@@ -88,8 +91,6 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
   return @"Infinite HD6";
 }
 
-/* This Mac has no way to see a folder of this computer, so "shared" is not
-   used. */
 - (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
                       drives: (NSArray *)drives screen: (NSSize)screen
 {
@@ -102,6 +103,28 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
     [folder stringByAppendingPathComponent: @"Mac Plus ROM"],
     (int)screen.width, (int)screen.height,
     [folder stringByAppendingPathComponent: @"System 6.0.8.dsk"]];
+  /* This Mac cannot see a folder of this computer, so it gets what is in the
+     shared one as a second disk.  What a run that did not end well left on it
+     is brought back first. */
+  volume = [folder stringByAppendingPathComponent: @"Shared.hfs"];
+  [self bringBack];
+  char name[BlueMacNameSize];
+  BlueMacName([[shared lastPathComponent] fileSystemRepresentation], name);
+  int left = BlueSharedVolumeCreate([shared fileSystemRepresentation],
+    [volume fileSystemRepresentation], name, 64 << 20);
+  if (left < 0)
+    {
+      NSLog(@"Blue: %@ could not be shared with the guest", shared);
+    }
+  else
+    {
+      if (left > 0)
+        {
+          NSLog(@"Blue: %d items of %@ are not shared with the guest",
+                left, shared);
+        }
+      prefs = [prefs stringByAppendingFormat: @"shared %@\n", volume];
+    }
   for (NSString *drive in drives)
     {
       prefs = [prefs stringByAppendingFormat: @"disk %@\n", drive];
@@ -116,6 +139,27 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
       return @"The emulator could not be started.";
     }
   return nil;
+}
+
+/* Takes what the guest changed on its copy of the shared folder back to it. */
+- (void) bringBack
+{
+  BlueSharedResult result;
+  NSString *trash = [NSHomeDirectory() stringByAppendingPathComponent: @".Trash"];
+  int ok = BlueSharedVolumeCopyBack([volume fileSystemRepresentation],
+    [trash fileSystemRepresentation], &result);
+
+  if (result.copied || result.removed || result.conflicts)
+    {
+      NSLog(@"Blue: from the guest, %d files changed, %d of them beside one "
+            @"changed here, and %d moved to the Trash", result.copied,
+            result.conflicts, result.removed);
+    }
+  if (!ok)
+    {
+      NSLog(@"Blue: not all of the guest's changes could be brought back; "
+            @"they are kept in %@", [volume stringByDeletingLastPathComponent]);
+    }
 }
 
 /* A big-endian number in guest memory; 0 when it cannot be read.  The top
@@ -211,6 +255,16 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
    key for it: choose it with the mouse, after quitting what is in front of
    the Finder. */
 - (void) shutDown
+{
+  [self stopGuest];
+  /* Only when the guest has let go of the disk. */
+  if (volume != nil && !emu->Running())
+    {
+      [self bringBack];
+    }
+}
+
+- (void) stopGuest
 {
   int left = 0, height = 0;
 
