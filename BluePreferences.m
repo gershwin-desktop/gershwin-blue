@@ -1,10 +1,11 @@
 /*
  * Copyright (c) 2026 Simon Peter
  *
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #import "BluePreferences.h"
+#import "Emulator/BlueEmu.h"
 
 NSString * const BlueMenuBarMacOS = @"overlay";
 NSString * const BlueMenuBarGershwin = @"native";
@@ -17,7 +18,7 @@ NSString * const BlueMenuBarGershwin = @"native";
 
 - (void) build
 {
-  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 340, 100)
+  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 340, 132)
                                        styleMask: NSTitledWindowMask
                                                   | NSClosableWindowMask
                                          backing: NSBackingStoreBuffered
@@ -28,7 +29,7 @@ NSString * const BlueMenuBarGershwin = @"native";
   [window setLevel: NSFloatingWindowLevel];
 
   NSTextField *label = [[NSTextField alloc]
-                         initWithFrame: NSMakeRect(20, 58, 90, 22)];
+                         initWithFrame: NSMakeRect(20, 90, 90, 22)];
   [label setStringValue: @"Menu bar:"];
   [label setBezeled: NO];
   [label setDrawsBackground: NO];
@@ -36,13 +37,21 @@ NSString * const BlueMenuBarGershwin = @"native";
   [label setSelectable: NO];
   [[window contentView] addSubview: label];
 
-  choice = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(115, 58, 205, 22)
+  choice = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(115, 90, 205, 22)
                                       pullsDown: NO];
   [choice addItemWithTitle: @"Blue Environment"];
   [choice addItemWithTitle: @"Gershwin"];
   [choice setTarget: self];
   [choice setAction: @selector(chosen:)];
   [[window contentView] addSubview: choice];
+
+  /* A suspended Mac takes no processor time. */
+  NSButton *suspend = [[NSButton alloc] initWithFrame: NSMakeRect(20, 52, 180, 24)];
+  [suspend setButtonType: NSSwitchButton];
+  [suspend setTitle: @"Suspend"];
+  [suspend setTarget: self];
+  [suspend setAction: @selector(suspend:)];
+  [[window contentView] addSubview: suspend];
 
   /* With the Mac OS menu bar on screen there is no Gershwin menu to quit. */
   NSButton *quit = [[NSButton alloc] initWithFrame: NSMakeRect(220, 16, 100, 24)];
@@ -68,6 +77,11 @@ NSString * const BlueMenuBarGershwin = @"native";
   [choice selectItemAtIndex: [kind isEqualToString: BlueMenuBarGershwin] ? 1 : 0];
   [NSApp activateIgnoringOtherApps: YES];
   [window makeKeyAndOrderFront: nil];
+}
+
+- (void) suspend: (id)sender
+{
+  BlueEmuSetPaused([sender state] == NSOnState);
 }
 
 - (void) screen: (id)sender

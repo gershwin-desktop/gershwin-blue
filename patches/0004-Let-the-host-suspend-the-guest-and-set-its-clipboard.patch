@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: probonopd <probonopd@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 13:00:00 +0000
+Subject: [PATCH] Let the host program suspend the guest and set its clipboard
+
+Call BlueEmuPausePoint() at each interrupt check, where the emulation
+thread may wait, and BlueEmuClipboardHook() from the event filter, where
+the Scrap Manager may be called.
+---
+diff --git a/SheepRazor/src/kpx_cpu/sheepshaver_glue.cpp b/SheepRazor/src/kpx_cpu/sheepshaver_glue.cpp
+--- a/SheepRazor/src/kpx_cpu/sheepshaver_glue.cpp
++++ b/SheepRazor/src/kpx_cpu/sheepshaver_glue.cpp
+@@ -3290,6 +3290,10 @@
+ 		interrupt_kept_since = 0;
+ }
+ 
++#ifdef BLUE_LIBRARY
++extern void BlueEmuPausePoint(void);	// Waits while the host has the guest suspended
++#endif
++
+ // Interrupts taken from native code or an EmulOp below, being handled:
+ // their handlers, and the VBL and deferred tasks run as they end, run
+ // inside (GuestHeapCall). One taken in the 68k emulator is only posted
+@@ -3303,6 +3307,10 @@
+ 
+ void HandleInterrupt(powerpc_registers *r)
+ {
++#ifdef BLUE_LIBRARY
++	BlueEmuPausePoint();
++#endif
++
+ #ifdef USE_SDL_VIDEO
+ 	// We must fill in the events queue in the same thread that did call SDL_SetVideoMode()
+ 	// Not on every interrupt, though: they come from several sources, a
+diff --git a/SheepRazor/src/seamless/seamless_hooks.cpp b/SheepRazor/src/seamless/seamless_hooks.cpp
+--- a/SheepRazor/src/seamless/seamless_hooks.cpp
++++ b/SheepRazor/src/seamless/seamless_hooks.cpp
+@@ -31,6 +31,7 @@
+ 
+ #ifdef BLUE_LIBRARY
+ extern void BlueEmuEventHook(const M68kRegisters *regs);
++extern void BlueEmuClipboardHook(const M68kRegisters *regs);
+ #endif
+ 
+ namespace seamless {
+@@ -559,6 +560,7 @@
+ 	guest_scratch();					// (reserved before the calls' own code, as it always was)
+ #ifdef BLUE_LIBRARY
+ 	::BlueEmuEventHook(regs);		// What the host program wants done in the guest
++	::BlueEmuClipboardHook(regs);	// The host's clipboard, if it changed
+ #endif
+ 	learn_process(regs, cur_layer);
+ 

@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: probonopd <probonopd@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 12:32:36 +0000
+Subject: [PATCH 2/2] Let the host program act from the guest's event loop
+
+Call BlueEmuEventHook() wherever it is safe to call the Toolbox, for the
+host to do things such as opening a program.
+---
+ SheepRazor/src/seamless/seamless_hooks.cpp | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/SheepRazor/src/seamless/seamless_hooks.cpp b/SheepRazor/src/seamless/seamless_hooks.cpp
+index f98d934c..9205eb36 100644
+--- a/SheepRazor/src/seamless/seamless_hooks.cpp
++++ b/SheepRazor/src/seamless/seamless_hooks.cpp
+@@ -29,6 +29,10 @@
+ 
+ #include <stdio.h>
+ 
++#ifdef BLUE_LIBRARY
++extern void BlueEmuEventHook(const M68kRegisters *regs);
++#endif
++
+ namespace seamless {
+ 
+ static bool hook_installed = false;
+@@ -553,6 +557,9 @@ void GuestEventFilter(const M68kRegisters *regs)
+ 		return;							// The calls below need the Process Manager
+ 	const uint32 cur_layer = current_layer();
+ 	guest_scratch();					// (reserved before the calls' own code, as it always was)
++#ifdef BLUE_LIBRARY
++	::BlueEmuEventHook(regs);		// What the host program wants done in the guest
++#endif
+ 	learn_process(regs, cur_layer);
+ 
+ 	if (!req_window)

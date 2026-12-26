@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: probonopd <probonopd@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 12:32:36 +0000
+Subject: [PATCH] Find host files with long names by their shortened names
+
+The guest sees a host name cut to 31 bytes; look it up in the directory
+when it is asked for before the directory has been listed.
+---
+--- a/BasiliskII/src/extfs.cpp
++++ b/BasiliskII/src/extfs.cpp
+@@ -49,6 +49,9 @@
+ #ifndef WIN32
+ #include <unistd.h>
+ #include <dirent.h>
++#ifdef BLUE_LIBRARY
++#include <limits.h>
++#endif
+ #endif
+ 
+ #if defined __APPLE__ && defined __MACH__
+@@ -267,6 +270,10 @@
+  *  Find FSItem for given guest_name and parent, construct new FSItem if not found
+  */
+ 
++#ifdef BLUE_LIBRARY
++static const char *long_host_name(const char *guest_name, FSItem *parent);
++#endif
++
+ static FSItem *find_fsitem_guest(const char *guest_name, FSItem *parent)
+ {
+ 	FSItem *p = first_fs_item;
+@@ -277,6 +284,14 @@
+ 	}
+ 
+ 	// Not found, construct new FSItem
++#ifdef BLUE_LIBRARY
++	// A name cut to the 31 bytes HFS allows: find the file it stands for
++	if (strlen(guest_name) == 31) {
++		const char *name = long_host_name(guest_name, parent);
++		if (name != NULL)
++			return create_fsitem(name, guest_name, parent);
++	}
++#endif
+ 	return create_fsitem(macroman_to_host_encoding(guest_name), guest_name, parent);
+ }
+ 
+@@ -333,6 +348,36 @@
+ }
+ 
+ 
++#ifdef BLUE_LIBRARY
++/*
++ *  The host name in the directory "parent" that starts with "guest_name",
++ *  or NULL if there is none
++ */
++
++static const char *long_host_name(const char *guest_name, FSItem *parent)
++{
++	static char found[NAME_MAX + 1];
++	char saved_path[MAX_PATH_LENGTH];
++	memcpy(saved_path, full_path, sizeof(saved_path));
++	get_path_for_fsitem(parent);
++	DIR *d = opendir(full_path);
++	memcpy(full_path, saved_path, sizeof(full_path));
++	if (d == NULL)
++		return NULL;
++	const char *name = NULL;
++	struct dirent *de;
++	while (name == NULL && (de = readdir(d)) != NULL)
++		if (de->d_name[0] != '.' && !strncmp(de->d_name, guest_name, 31)) {
++			strncpy(found, de->d_name, NAME_MAX);
++			found[NAME_MAX] = 0;
++			name = found;
++		}
++	closedir(d);
++	return name;
++}
++#endif
++
++
+ /*
+  *  Exchange parent CNIDs in all FSItems
+  */

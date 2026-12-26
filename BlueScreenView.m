@@ -1,13 +1,14 @@
 /*
  * Copyright (c) 2026 Simon Peter
  *
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #import "BlueScreenView.h"
+#import "BlueFiles.h"
 #import "BlueGuest.h"
-
-#define SHOT_PATH [NSTemporaryDirectory() stringByAppendingPathComponent: @"blue-screen.bmp"]
+#import "BlueKeyboard.h"
+#import "Emulator/BlueEmu.h"
 
 @implementation BlueScreenView
 {
@@ -18,8 +19,31 @@
 - (void) start
 {
   [timer invalidate];
-  timer = [NSTimer scheduledTimerWithTimeInterval: 0.25 target: self
+  [self registerForDraggedTypes: BlueFilesDragTypes()];
+  timer = [NSTimer scheduledTimerWithTimeInterval: 0.1 target: self
     selector: @selector(screenTick:) userInfo: nil repeats: YES];
+}
+
+BLUE_FILES_DROP_METHODS
+
+- (BOOL) acceptsFirstResponder
+{
+  return YES;
+}
+
+- (void) keyDown: (NSEvent *)event
+{
+  BlueKeyboardEvent(event);
+}
+
+- (void) keyUp: (NSEvent *)event
+{
+  BlueKeyboardEvent(event);
+}
+
+- (void) flagsChanged: (NSEvent *)event
+{
+  BlueKeyboardEvent(event);
 }
 
 - (void) stop
@@ -29,15 +53,9 @@
 
 - (void) screenTick: (NSTimer *)tick
 {
-  if (![[self window] isVisible]
-      || ![BlueGuestCommand([@"shot " stringByAppendingString: SHOT_PATH]) hasPrefix: @"ok"])
+  if ([[self window] isVisible])
     {
-      return;
-    }
-  NSData *data = [NSData dataWithContentsOfFile: SHOT_PATH];
-  if (data != nil)
-    {
-      image = BlueGuestCrop(data, NSMakeRect(0, 0, CGFLOAT_MAX, CGFLOAT_MAX));
+      image = BlueGuestCrop(NSMakeRect(0, 0, CGFLOAT_MAX, CGFLOAT_MAX));
       [self setNeedsDisplay: YES];
     }
 }
@@ -68,7 +86,7 @@
 {
   NSPoint p = [self guestPoint: event];
 
-  BlueGuestMouse(p.x, p.y);
+  BlueEmuMouseMove(p.x, p.y);
 }
 
 - (void) mouseDown: (NSEvent *)event
@@ -86,6 +104,6 @@
 - (void) mouseUp: (NSEvent *)event
 {
   [self point: event];
-  BlueGuestCommand(@"up");
+  BlueEmuMouseButton(0);
 }
 @end

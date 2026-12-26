@@ -1,154 +1,105 @@
 /*
  * Copyright (c) 2026 Simon Peter
  *
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #import "BlueGuest.h"
+#import "Emulator/BlueEmu.h"
 
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
 #include <unistd.h>
-
-static int sock = -1;
-
-BOOL BlueGuestConnect(int port)
-{
-  struct sockaddr_in a = { 0 };
-
-  a.sin_family = AF_INET;
-  a.sin_port = htons(port);
-  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  sock = socket(AF_INET, SOCK_STREAM, 0);
-  if (connect(sock, (struct sockaddr *)&a, sizeof(a)) != 0)
-    {
-      close(sock);
-      sock = -1;
-      return NO;
-    }
-  return YES;
-}
-
-BOOL BlueGuestConnected(void)
-{
-  return sock >= 0;
-}
-
-NSString *BlueGuestCommand(NSString *line)
-{
-  NSData *out = [[line stringByAppendingString: @"\n"]
-                  dataUsingEncoding: NSASCIIStringEncoding];
-  char reply[4096];
-  size_t n = 0;
-
-  if (write(sock, [out bytes], [out length]) != (ssize_t)[out length])
-    {
-      return @"";
-    }
-  while (n < sizeof(reply) - 1 && read(sock, reply + n, 1) == 1
-         && reply[n] != '\n')
-    {
-      n++;
-    }
-  reply[n] = 0;
-  return [NSString stringWithUTF8String: reply] ?: @"";
-}
-
-void BlueGuestMouse(int x, int y)
-{
-  BlueGuestCommand([NSString stringWithFormat: @"mouse %d %d", x, y]);
-}
 
 void BlueGuestPress(int x, int y)
 {
-  BlueGuestMouse(x, y);
+  BlueEmuMouseMove(x, y);
   /* The Mac has to see where the mouse is before the button goes down. */
   usleep(60000);
-  BlueGuestCommand(@"down");
+  BlueEmuMouseButton(1);
+}
+
+NSPoint BlueGuestPointer(void)
+{
+  NSPoint p = [NSEvent mouseLocation];
+
+  return NSMakePoint(p.x, NSHeight([[NSScreen mainScreen] frame]) - p.y);
 }
 
 NSData *BlueGuestPeek(uint32_t address, unsigned length)
 {
-  NSMutableData *data = [NSMutableData data];
+  NSMutableData *data = [NSMutableData dataWithLength: length];
 
-  while (length > 0)
+  if (!BlueEmuPeek(address, [data mutableBytes], length))
     {
-      unsigned chunk = length > 1024 ? 1024 : length;
-      NSString *r = BlueGuestCommand([NSString stringWithFormat:
-                                        @"peek 0x%x %u", address, chunk]);
-      const char *s;
-
-      if ([r hasPrefix: @"ok "] == NO || [r length] < 3 + chunk * 2)
-        {
-          return nil;
-        }
-      s = [r UTF8String] + 3;
-      for (unsigned i = 0; i < chunk; i++)
-        {
-          unsigned byte = 0;
-
-          sscanf(s + i * 2, "%2x", &byte);
-          uint8_t b = byte;
-          [data appendBytes: &b length: 1];
-        }
-      address += chunk;
-      length -= chunk;
+      return nil;
     }
   return data;
 }
 
 uint32_t BlueGuestRead(uint32_t address, unsigned length)
 {
-  NSData *d = BlueGuestPeek(address, length);
-  const uint8_t *p = [d bytes];
+  uint8_t p[4];
   uint32_t v = 0;
 
-  for (NSUInteger i = 0; i < [d length]; i++)
+  if (length > 4 || !BlueEmuPeek(address, p, length))
+    {
+      return 0;
+    }
+  for (unsigned i = 0; i < length; i++)
     {
       v = (v << 8) | p[i];
     }
   return v;
 }
 
-/* The guest screen as written by testctl: a 24-bit bottom-up BMP. */
-NSBitmapImageRep *BlueGuestCrop(NSData *bmp, NSRect r)
+/* Rows of "stride" pixels, w of which are wanted. */
+static NSBitmapImageRep *Image(const uint32_t *pixels, int stride, int w, int h)
 {
-  const uint8_t *p = [bmp bytes];
-
-  if ([bmp length] < 54)
-    {
-      return nil;
-    }
-  int off = *(const int32_t *)(p + 10);
-  int w = *(const int32_t *)(p + 18);
-  int h = *(const int32_t *)(p + 22);
-  int rows = abs(h);
-  int stride = (w * 3 + 3) & ~3;
-
-  r = NSIntersectionRect(r, NSMakeRect(0, 0, w, rows));
-  if (NSIsEmptyRect(r) || [bmp length] < (NSUInteger)(off + stride * rows))
-    {
-      return nil;
-    }
   NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
-    initWithBitmapDataPlanes: NULL pixelsWide: NSWidth(r) pixelsHigh: NSHeight(r)
-               bitsPerSample: 8 samplesPerPixel: 3 hasAlpha: NO isPlanar: NO
+    initWithBitmapDataPlanes: NULL pixelsWide: w pixelsHigh: h
+               bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
               colorSpaceName: NSDeviceRGBColorSpace
-                 bytesPerRow: NSWidth(r) * 3 bitsPerPixel: 24];
-  for (int y = 0; y < NSHeight(r); y++)
-    {
-      int gy = NSMinY(r) + y;
-      const uint8_t *src = p + off + stride * (h > 0 ? rows - 1 - gy : gy)
-        + (int)NSMinX(r) * 3;
-      uint8_t *dst = [rep bitmapData] + y * (int)NSWidth(r) * 3;
+                 bytesPerRow: w * 4 bitsPerPixel: 32];
+  uint8_t *dst = [rep bitmapData];
 
-      for (int i = 0; i < NSWidth(r); i++, src += 3, dst += 3)
+  for (int y = 0; y < h; y++)
+    {
+      for (int x = 0; x < w; x++, dst += 4)
         {
-          dst[0] = src[2];
-          dst[1] = src[1];
-          dst[2] = src[0];
+          uint32_t pixel = pixels[y * stride + x];
+          uint8_t a = pixel >> 24;
+
+          /* Premultiplied, with a shape that is either there or not. */
+          dst[0] = a ? pixel >> 16 : 0;
+          dst[1] = a ? pixel >> 8 : 0;
+          dst[2] = a ? pixel : 0;
+          dst[3] = a;
         }
     }
+  return rep;
+}
+
+NSBitmapImageRep *BlueGuestImage(const uint32_t *pixels, int w, int h)
+{
+  return Image(pixels, w, w, h);
+}
+
+NSBitmapImageRep *BlueGuestCrop(NSRect r)
+{
+  NSBitmapImageRep *rep = nil;
+  int w, h;
+
+  BlueEmuLock();
+  const uint32_t *screen = BlueEmuScreen(&w, &h);
+
+  if (screen)
+    {
+      r = NSIntersectionRect(r, NSMakeRect(0, 0, w, h));
+      if (!NSIsEmptyRect(r))
+        {
+          rep = Image(screen + (int)NSMinY(r) * w + (int)NSMinX(r), w,
+                      NSWidth(r), NSHeight(r));
+        }
+    }
+  BlueEmuUnlock();
   return rep;
 }

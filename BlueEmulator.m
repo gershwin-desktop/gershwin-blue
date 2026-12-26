@@ -1,19 +1,28 @@
 /*
  * Copyright (c) 2026 Simon Peter
  *
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #import "BlueEmulator.h"
+#import "BlueFiles.h"
 #import "BlueGuest.h"
+#import "Emulator/BlueEmu.h"
 
 /* Mac key codes. */
 enum { ReturnKey = 36, PowerKey = 127 };
 
+static void Tap(int key)
+{
+  BlueEmuKey(key, 1);
+  [NSThread sleepForTimeInterval: 0.1];
+  BlueEmuKey(key, 0);
+}
+
 @implementation BlueEmulator
 {
   NSString *folder;
-  NSTask *task;
+  BOOL started;
   NSDate *finderSince;
   BOOL up;
 }
@@ -27,60 +36,17 @@ enum { ReturnKey = 36, PowerKey = 127 };
   return self;
 }
 
-/* The "BlueEmulator" default, a copy inside Blue, or one on PATH. */
-- (NSString *) program
-{
-  NSFileManager *files = [NSFileManager defaultManager];
-  NSMutableArray *places = [NSMutableArray array];
-  NSString *set = [[NSUserDefaults standardUserDefaults]
-                    stringForKey: @"BlueEmulator"];
-  NSString *own = [[NSBundle mainBundle] pathForResource: @"SheepRazor"
-                                                  ofType: nil];
-
-  if (set != nil)
-    {
-      [places addObject: set];
-    }
-  if (own != nil)
-    {
-      [places addObject: own];
-    }
-  NSString *path = [[[NSProcessInfo processInfo] environment]
-                     objectForKey: @"PATH"];
-  for (NSString *dir in [path componentsSeparatedByString: @":"])
-    {
-      [places addObject: [dir stringByAppendingPathComponent: @"SheepRazor"]];
-    }
-  for (NSString *place in places)
-    {
-      if ([files isExecutableFileAtPath: place])
-        {
-          return place;
-        }
-    }
-  return nil;
-}
-
 - (NSString *) start
 {
-  NSString *program = [self program];
-  NSString *shared = [NSHomeDirectory()
-                       stringByAppendingPathComponent: @"Blue Environment Shared"];
+  NSString *shared = BlueFilesSharedFolder();
   NSString *vm = [folder stringByAppendingPathComponent: @"vm.sheepvm"];
   NSSize screen = [[NSScreen mainScreen] frame].size;
-  NSFileManager *files = [NSFileManager defaultManager];
 
-  if (program == nil)
-    {
-      return @"Blue needs the SheepRazor emulator, which is not installed.";
-    }
-  [files createDirectoryAtPath: vm withIntermediateDirectories: YES
-                    attributes: nil error: NULL];
-  [files createDirectoryAtPath: shared withIntermediateDirectories: YES
-                    attributes: nil error: NULL];
+  [[NSFileManager defaultManager] createDirectoryAtPath: vm
+    withIntermediateDirectories: YES attributes: nil error: NULL];
   NSString *prefs = [NSString stringWithFormat:
     @"rom %@\ndisk %@\nextfs %@\nramsize 134217728\nscreen win/%d/%d\n"
-    @"nogui true\nnosound true\nnocdrom true\ntestctl 5999\n",
+    @"ether slirp\nnogui true\nnocdrom true\n",
     [folder stringByAppendingPathComponent: @"Mac OS ROM"],
     [folder stringByAppendingPathComponent: @"Mac OS.dsk"],
     shared, (int)screen.width, (int)screen.height];
@@ -89,23 +55,17 @@ enum { ReturnKey = 36, PowerKey = 127 };
     {
       return @"Blue could not write the emulator's settings.";
     }
-
-  NSMutableDictionary *env = [[[NSProcessInfo processInfo] environment]
-                               mutableCopy];
-  /* Blue shows the Mac's screen itself. */
-  [env setObject: @"offscreen" forKey: @"SDL_VIDEO_DRIVER"];
-  task = [[NSTask alloc] init];
-  [task setLaunchPath: program];
-  [task setArguments: @[ vm ]];
-  [task setEnvironment: env];
-  [task setCurrentDirectoryPath: vm];
-  [task launch];
+  if (!BlueEmuStart([vm fileSystemRepresentation]))
+    {
+      return @"The emulator could not be started.";
+    }
+  started = YES;
   return nil;
 }
 
 - (BOOL) running
 {
-  return [task isRunning];
+  return started && BlueEmuRunning();
 }
 
 - (BOOL) booted
@@ -134,27 +94,20 @@ enum { ReturnKey = 36, PowerKey = 127 };
 
 - (void) stop
 {
-  if (![task isRunning])
-    {
-      return;
-    }
-  if (!up)
+  if (![self running] || !up)
     {
       /* Mac OS is not listening yet, and the power key would upset it. */
-      [task terminate];
       return;
     }
+  BlueEmuSetPaused(0);
   /* The power key brings up Mac OS's shut down dialog. */
-  BlueGuestCommand([NSString stringWithFormat: @"key %d", PowerKey]);
+  Tap(PowerKey);
   [NSThread sleepForTimeInterval: 2.0];
-  BlueGuestCommand([NSString stringWithFormat: @"key %d", ReturnKey]);
-  for (int i = 0; i < 200 && [task isRunning]; i++)
+  Tap(ReturnKey);
+  for (int i = 0; i < 200 && BlueEmuRunning(); i++)
     {
       [NSThread sleepForTimeInterval: 0.1];
     }
-  if ([task isRunning])
-    {
-      [task terminate];
-    }
+  NSLog(@"Blue: the Mac %@", BlueEmuRunning() ? @"did not shut down" : @"has shut down");
 }
 @end

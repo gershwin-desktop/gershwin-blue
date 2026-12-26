@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: probonopd <probonopd@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 12:32:36 +0000
+Subject: [PATCH 1/2] Allow building as a library
+
+Name the entry point BlueEmuMain and hand the end of the run back to the
+host program instead of ending the process; add a "library" target.
+---
+ SheepRazor/src/Unix/Makefile.in   |  5 +++++
+ SheepRazor/src/Unix/main_unix.cpp | 10 +++++++++-
+ 2 files changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/SheepRazor/src/Unix/Makefile.in b/SheepRazor/src/Unix/Makefile.in
+index 6f979b2a..f500da5f 100644
+--- a/SheepRazor/src/Unix/Makefile.in
++++ b/SheepRazor/src/Unix/Makefile.in
+@@ -302,3 +302,8 @@ g_resource.cpp: $(GRESOURCE_SRCS) $(GRESOURCE_XML)
+ 
+ #-------------------------------------------------------------------------
+ # DO NOT DELETE THIS LINE -- make depend depends on it.
++
++# The same objects as a shared library, to run inside another program
++# (build with -fPIC and -DBLUE_LIBRARY)
++library: $(OBJSDIR) $(OBJS)
++	$(CXX) -shared -o libSheepRazor.so $(OBJS) $(LIBS)
+diff --git a/SheepRazor/src/Unix/main_unix.cpp b/SheepRazor/src/Unix/main_unix.cpp
+index 36097df1..bad26c5f 100644
+--- a/SheepRazor/src/Unix/main_unix.cpp
++++ b/SheepRazor/src/Unix/main_unix.cpp
+@@ -890,7 +890,12 @@ __attribute__((constructor(101))) static void check_host_cpu(void)
+ 	}
+ }
+ 
++#ifdef BLUE_LIBRARY
++extern void BlueEmuExited(int status);
++int BlueEmuMain(int argc, char **argv)
++#else
+ int main(int argc, char **argv)
++#endif
+ {
+ #ifdef ENABLE_GTK3
+ 	GtkApplication *app = NULL;
+@@ -1045,7 +1050,7 @@ int main(int argc, char **argv)
+ 		}
+ 	}
+ 
+-#ifndef USE_SDL_VIDEO
++#if !defined(USE_SDL_VIDEO) && !defined(BLUE_LIBRARY)
+ 	// Open display
+ 	x_display = XOpenDisplay(x_display_name);
+ 	if (x_display == NULL) {
+@@ -1460,6 +1465,9 @@ static void Quit(void)
+ 			rpc_method_wait_for_reply(gui_connection, RPC_TYPE_INVALID);
+ 	}
+ 
++#ifdef BLUE_LIBRARY
++	BlueEmuExited(quit_status);		// The process is not ours to end
++#endif
+ 	exit(quit_status);
+ }
+ 

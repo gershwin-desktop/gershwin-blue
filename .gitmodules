@@ -1,0 +1,3 @@
+[submodule "SheepRazor"]
+	path = SheepRazor
+	url = https://github.com/ibraud/SheepRazor

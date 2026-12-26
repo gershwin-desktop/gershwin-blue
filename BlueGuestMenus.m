@@ -1,91 +1,347 @@
 /*
  * Copyright (c) 2026 Simon Peter
  *
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #import "BlueGuestMenus.h"
 #import "BlueGuest.h"
+#import "Emulator/BlueEmu.h"
 
 #include <unistd.h>
 
-/*
- * The front process's menus, from the Menu Manager's MenuList handle
- * (low memory 0xA1C).  Each entry: id, left edge, title, enabled, items.
- */
-NSArray *BlueGuestReadMenus(void)
-{
-  uint32_t list = BlueGuestRead(BlueGuestRead(0x0a1c, 4) & 0x7fffffff, 4) & 0x7fffffff;
-  unsigned last = list ? BlueGuestRead(list, 2) : 0;
-  NSMutableArray *menus = [NSMutableArray array];
+/* Item command code of an item with a submenu, whose id is in its mark. */
+#define HMENU_CMD 0x1b
+/* The most bytes of one menu read, and how deep submenus are followed. */
+#define MENU_SIZE 4096
+#define MENU_DEPTH 5
 
-  if (last > 6 * 32)
+/* Low memory: the MenuList handle, the item the standard menu definition
+   last saw under the mouse, and the Menu Manager's record of open menus. */
+#define MENU_LIST 0x0a1c
+#define MENU_DISABLE 0x0b54
+#define MENU_SAVE 0x0b5c
+/* The running process's name, and the Application menu, in which the front
+   process has a check mark. */
+#define CUR_AP_NAME 0x0910
+#define APPLICATION_MENU -16489
+#define CHECK_MARK 0x12
+/* That record: a header, whose first word is the offset of the deepest open
+   menu's entry, then an entry per open menu: its rectangle first, its menu
+   handle at 16. */
+#define SAVE_ENTRY 28
+
+/* Where the block behind a handle is. */
+static uint32_t Deref(uint32_t handle)
+{
+  handle &= 0x7fffffff;
+  return handle ? BlueGuestRead(handle, 4) & 0x7fffffff : 0;
+}
+
+static NSString *MacString(const uint8_t *p, unsigned length)
+{
+  NSString *s = [[NSString alloc] initWithBytes: p length: length
+                                       encoding: NSMacOSRomanStringEncoding];
+
+  /* The Apple menu's own items start with NULs. */
+  return [s stringByReplacingOccurrencesOfString: [NSString stringWithFormat: @"%C", (unichar)0]
+                                      withString: @""] ?: @"?";
+}
+
+static NSData *ReadMenu(uint32_t info)
+{
+  NSData *d = BlueGuestPeek(info, MENU_SIZE);
+
+  return d ?: BlueGuestPeek(info, 256);
+}
+
+/*
+ * A menu record as a dictionary.  "all" maps the id of every menu in the
+ * MenuList to its record; "outer" are the menus this one hangs from.
+ */
+static NSMutableDictionary *ParseMenu(NSData *d, NSDictionary *all, NSSet *outer)
+{
+  const uint8_t *p = [d bytes];
+  NSUInteger length = [d length];
+  NSMutableArray *items = [NSMutableArray array];
+  uint32_t flags;
+  NSUInteger i;
+  int menuID;
+
+  if (length < 16 || p[14] > 63 || 15 + p[14] >= length)
     {
       return nil;
     }
-  for (unsigned off = 6; off <= last; off += 6)
+  menuID = (int16_t)((p[0] << 8) | p[1]);
+  flags = ((uint32_t)p[10] << 24) | (p[11] << 16) | (p[12] << 8) | p[13];
+  outer = [outer setByAddingObject: @(menuID)];
+  for (i = 15 + p[14]; i < length && p[i] != 0 && i + p[i] + 5 <= length; i += p[i] + 5)
     {
-      uint32_t info = BlueGuestRead(BlueGuestRead(list + off, 4) & 0x7fffffff, 4) & 0x7fffffff;
-      int left = (int16_t)BlueGuestRead(list + off + 4, 2);
-      NSData *d = info ? BlueGuestPeek(info, 1024) : nil;
-      const uint8_t *p = [d bytes];
-      NSMutableArray *items = [NSMutableArray array];
-      NSString *title;
-      uint32_t flags;
-      unsigned i;
+      const uint8_t *tail = p + i + 1 + p[i];
+      unsigned n = [items count] + 1;
+      BOOL on = (flags & 1) != 0 && (n > 31 || (flags & (1u << n)) != 0);
+      uint8_t cmd = tail[1];
+      /* Command codes below 0x20 mean submenu, script and the like. */
+      NSString *key = cmd > 0x20 && cmd < 0x7f
+        ? [NSString stringWithFormat: @"%c", tolower(cmd)] : @"";
+      NSMutableDictionary *item = [@{ @"title": MacString(p + i + 1, p[i]),
+                                      @"enabled": @(on), @"key": key } mutableCopy];
 
-      if (d == nil || p[14] > 63)
+      if (cmd != HMENU_CMD && tail[2] == CHECK_MARK)
+        {
+          [item setObject: @YES forKey: @"checked"];
+        }
+
+      if (cmd == HMENU_CMD)
+        {
+          NSNumber *sub = @((int)tail[2]);
+          NSDictionary *menu = nil;
+
+          if ([all objectForKey: sub] && ![outer containsObject: sub]
+              && [outer count] < MENU_DEPTH)
+            {
+              menu = ParseMenu([all objectForKey: sub], all, outer);
+            }
+          if (menu)
+            {
+              [item setObject: menu forKey: @"submenu"];
+            }
+          else
+            {
+              /* The application puts it in only while the menu is open. */
+              [item setObject: @NO forKey: @"enabled"];
+            }
+        }
+      [items addObject: item];
+    }
+  return [@{ @"id": @(menuID), @"title": MacString(p + 15, p[14]),
+             @"enabled": @((flags & 1) != 0), @"items": items } mutableCopy];
+}
+
+/* The name of the running process. */
+static NSString *RunningName(void)
+{
+  NSData *d = BlueGuestPeek(CUR_AP_NAME, 32);
+  const uint8_t *p = [d bytes];
+
+  return [d length] == 32 && p[0] < 32 ? MacString(p + 1, p[0]) : nil;
+}
+
+/* The front process's name, from the Application menu among "menus". */
+static NSString *FrontName(NSArray *menus)
+{
+  for (NSDictionary *menu in menus)
+    {
+      if ([[menu objectForKey: @"id"] intValue] == APPLICATION_MENU)
+        {
+          for (NSDictionary *item in [menu objectForKey: @"items"])
+            {
+              if ([[item objectForKey: @"checked"] boolValue])
+                {
+                  return [item objectForKey: @"title"];
+                }
+            }
+        }
+    }
+  return nil;
+}
+
+/*
+ * The MenuList: a word giving the offset of the last menu of the menu bar, two
+ * more words, then a handle and left edge per menu.  Submenus follow: a word
+ * giving the offset of the last one, a handle of saved bits, then a handle
+ * and a reserved word per submenu.  (Inside Macintosh: Macintosh Toolbox
+ * Essentials, "The Menu List".)
+ */
+static NSArray *ReadMenuList(uint32_t handle)
+{
+  uint32_t list = Deref(handle);
+  unsigned last = list ? BlueGuestRead(list, 2) : 0;
+  NSMutableDictionary *all = [NSMutableDictionary dictionary];
+  NSMutableArray *bar = [NSMutableArray array];
+  NSMutableArray *menus = [NSMutableArray array];
+  unsigned subs, lastSub;
+
+  if (last == 0 || last > 6 * 32)
+    {
+      return nil;
+    }
+  subs = last + 6;
+  lastSub = list ? BlueGuestRead(list + subs, 2) : 0;
+  if (lastSub > 6 * 255)
+    {
+      lastSub = 0;
+    }
+  for (unsigned off = 6; off <= subs + lastSub; off += 6)
+    {
+      if (off == subs)
+        {
+          continue;   /* The submenus' own header. */
+        }
+
+      uint32_t info = Deref(BlueGuestRead(list + off, 4));
+      NSData *d = info ? ReadMenu(info) : nil;
+
+      if ([d length] < 16)
         {
           continue;
         }
-      flags = ((uint32_t)p[10] << 24) | (p[11] << 16) | (p[12] << 8) | p[13];
-      title = [[NSString alloc] initWithBytes: p + 15 length: p[14]
-                                     encoding: NSMacOSRomanStringEncoding];
-      for (i = 15 + p[14]; i < 1000 && p[i] != 0 && i + p[i] + 5 < 1024; i += p[i] + 5)
+      const uint8_t *p = [d bytes];
+      [all setObject: d forKey: @((int16_t)((p[0] << 8) | p[1]))];
+      if (off <= last)
         {
-          const uint8_t *tail = p + i + 1 + p[i];
-          unsigned n = [items count] + 1;
-          NSString *text = [[NSString alloc] initWithBytes: p + i + 1 length: p[i]
-                                                  encoding: NSMacOSRomanStringEncoding];
-          BOOL on = n > 31 || (flags & (1u << n)) != 0;
-          /* Command codes below 0x20 mean submenu, script and the like. */
-          NSString *key = tail[1] > 0x20 && tail[1] < 0x7f
-            ? [NSString stringWithFormat: @"%c", tolower(tail[1])] : @"";
-
-          [items addObject: @{ @"title": text ?: @"?", @"enabled": @(on), @"key": key }];
+          [bar addObject: @[ d, @((int16_t)BlueGuestRead(list + off + 4, 2)) ]];
         }
-      [menus addObject: @{ @"id": @((int16_t)((p[0] << 8) | p[1])), @"left": @(left),
-                           @"title": title ?: @"?", @"enabled": @((flags & 1) != 0),
-                           @"items": items }];
+    }
+  for (NSArray *entry in bar)
+    {
+      NSMutableDictionary *menu = ParseMenu([entry objectAtIndex: 0], all, [NSSet set]);
+
+      if (menu)
+        {
+          [menu setObject: [entry objectAtIndex: 1] forKey: @"left"];
+          [menus addObject: menu];
+        }
     }
   return menus;
 }
 
 /*
- * Choose an item as a person would: press on the title, move down the menu
- * until the standard menu definition reports the wanted item in MenuDisable
- * (low memory 0xB54), release.
+ * Mac OS switches low memory, the MenuList handle with it, as it gives each
+ * process time, and an idle Mac mostly rests in a background process without
+ * menus.  So the handle of each process seen with menus is remembered, and the
+ * front process's list is read through it.
  */
-BOOL BlueGuestChooseItem(int menuID, int left, int item)
+NSArray *BlueGuestReadMenus(void)
 {
-  uint32_t want = ((uint32_t)(uint16_t)menuID << 16) | (uint16_t)item;
-  int x = left + 14;
+  static NSMutableDictionary *handles;
+  static uint32_t latest;
+  NSString *running = RunningName();
+  uint32_t handle = BlueGuestRead(MENU_LIST, 4);
+  NSArray *menus = ReadMenuList(handle);
+  NSString *front;
 
-  BlueGuestMouse(x, 10);
-  usleep(100000);
-  BlueGuestCommand(@"down");
-  usleep(300000);
-  for (int y = 24; y < 700; y += 6)
+  if (handles == nil)
     {
-      BlueGuestMouse(x + 6, y);
-      usleep(30000);
-      if (BlueGuestRead(0x0b54, 4) == want)
+      handles = [NSMutableDictionary dictionary];
+    }
+  if ([menus count] > 0 && running && [running isEqualToString: RunningName()])
+    {
+      [handles setObject: @(handle) forKey: running];
+      latest = handle;
+      front = FrontName(menus);
+      if (front == nil || [front isEqualToString: running])
         {
-          BlueGuestCommand(@"up");
+          return menus;
+        }
+    }
+  else
+    {
+      front = latest ? FrontName(ReadMenuList(latest)) : nil;
+    }
+  handle = front ? [[handles objectForKey: front] unsignedIntValue] : 0;
+  menus = handle ? ReadMenuList(handle) : nil;
+  /* Not a list that has since been freed. */
+  return [FrontName(menus) isEqualToString: front] ? menus : nil;
+}
+
+/* The entry of the open menu at a depth (0: the one in the menu bar), once it
+   is open and has that id; 0 if it does not open. */
+static uint32_t WaitForMenu(unsigned depth, int menuID)
+{
+  for (int tries = 0; tries < 60; tries++)
+    {
+      uint32_t save = Deref(BlueGuestRead(MENU_SAVE, 4));
+      unsigned offset = SAVE_ENTRY * (depth + 1);
+
+      if (save && BlueGuestRead(save, 2) >= offset)
+        {
+          uint32_t info = Deref(BlueGuestRead(save + offset + 16, 4));
+
+          if (info && (int16_t)BlueGuestRead(info, 2) == menuID)
+            {
+              return save + offset;
+            }
+        }
+      usleep(25000);
+    }
+  return 0;
+}
+
+/* Whether the menu definition reports the wanted item.  Asked twice, as the
+   value may be left from before the mouse moved here. */
+static BOOL Reports(uint32_t want)
+{
+  if (BlueGuestRead(MENU_DISABLE, 4) != want)
+    {
+      return NO;
+    }
+  usleep(70000);
+  return BlueGuestRead(MENU_DISABLE, 4) == want;
+}
+
+/* Moves down an open menu until the menu definition reports the wanted item. */
+static BOOL PointAt(uint32_t entry, uint32_t want, int *y)
+{
+  int top = (int16_t)BlueGuestRead(entry, 2), left = (int16_t)BlueGuestRead(entry + 2, 2);
+  int bottom = (int16_t)BlueGuestRead(entry + 4, 2), right = (int16_t)BlueGuestRead(entry + 6, 2);
+  int x = (left + right) / 2;
+
+  /* Into the menu level with where the mouse was, so that a submenu stays. */
+  if (*y > top && *y < bottom)
+    {
+      BlueEmuMouseMove(x, *y);
+      usleep(50000);
+    }
+  for (*y = top + 4; *y < bottom; *y += 5)
+    {
+      BlueEmuMouseMove(x, *y);
+      usleep(30000);
+      if (Reports(want))
+        {
           return YES;
         }
     }
-  BlueGuestMouse(1000, 700);
-  BlueGuestCommand(@"up");
+  /* A menu too long for the screen scrolls while the mouse is at its end. */
+  *y = bottom - 6;
+  for (int tries = 0; tries < 100; tries++)
+    {
+      BlueEmuMouseMove(x + (tries & 1), *y);
+      usleep(30000);
+      if (Reports(want))
+        {
+          return YES;
+        }
+    }
   return NO;
+}
+
+/*
+ * Choose an item as a person would: press on the title, move down the menu
+ * until the standard menu definition reports the wanted item in MenuDisable,
+ * go on into its submenu if the path does, release.
+ */
+BOOL BlueGuestChooseItem(int left, NSArray *path)
+{
+  BOOL ok = [path count] > 0;
+  int y = 0;
+
+  BlueGuestPress(left + 14, 10);
+  for (unsigned depth = 0; ok && depth < [path count]; depth++)
+    {
+      int menuID = [[[path objectAtIndex: depth] objectAtIndex: 0] intValue];
+      int item = [[[path objectAtIndex: depth] objectAtIndex: 1] intValue];
+      uint32_t want = ((uint32_t)(uint16_t)menuID << 16) | (uint16_t)item;
+      uint32_t entry = WaitForMenu(depth, menuID);
+
+      ok = entry != 0 && PointAt(entry, want, &y);
+    }
+  if (!ok)
+    {
+      /* Releasing away from every menu chooses nothing. */
+      BlueEmuMouseMove(1000, 700);
+      usleep(100000);
+    }
+  BlueEmuMouseButton(0);
+  return ok;
 }

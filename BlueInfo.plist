@@ -1,0 +1,16 @@
+{
+  NSTypes = (
+    {
+      NSHumanReadableName = "Classic Archive";
+      NSRole = Viewer;
+      NSIcon = "BlueArchive.png";
+      NSUnixExtensions = (sit, cpt, sea);
+    },
+    {
+      NSHumanReadableName = "Classic Encoded File";
+      NSRole = Viewer;
+      NSIcon = "BlueEncoded.png";
+      NSUnixExtensions = (hqx, bin);
+    }
+  );
+}

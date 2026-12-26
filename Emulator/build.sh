@@ -1,0 +1,59 @@
+#!/bin/sh
+# Builds libSheepRazor.so from the SheepRazor submodule, which stays as it
+# was checked out: a copy of it gets the patches in patches/ and Blue's own
+# files from Emulator/.  Nothing is done when none of those has changed.
+set -e
+# Called from Blue's GNUmakefile, whose settings are not SheepRazor's.
+unset MAKEFLAGS MFLAGS MAKELEVEL CC CXX CPP CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+
+top=$(cd "$(dirname "$0")/.." && pwd)
+out=$top/obj-emulator
+lib=$out/libSheepRazor.so
+
+if [ ! -f "$top/SheepRazor/SheepRazor/src/Unix/autogen.sh" ]; then
+    echo "SheepRazor is missing: run  git submodule update --init" >&2
+    exit 1
+fi
+
+stamp=$(cd "$top" && { git -C SheepRazor rev-parse HEAD 2>/dev/null || true
+                       cat patches/*.patch Emulator/*; } | sha256sum)
+if [ -f "$lib" ] && [ "$(cat "$out/stamp" 2>/dev/null)" = "$stamp" ]; then
+    exit 0
+fi
+
+rm -rf "$out"
+mkdir -p "$out/tree"
+cp -a "$top/SheepRazor/BasiliskII" "$top/SheepRazor/SheepRazor" "$out/tree/"
+for p in "$top"/patches/*.patch; do
+    patch -s -p1 -d "$out/tree" < "$p" || {
+        echo "$p does not apply to this SheepRazor; see README.md" >&2
+        exit 1
+    }
+done
+
+unix=$out/tree/SheepRazor/src/Unix
+cp "$top"/Emulator/*.cpp "$top"/Emulator/*.h "$unix/"
+cd "$unix"
+NO_CONFIGURE=1 ./autogen.sh > "$out/build.log" 2>&1
+./configure --disable-sdl-video --disable-sdl-audio --with-gtk=no \
+    --without-mon --without-esd --disable-jit >> "$out/build.log" 2>&1
+
+flags="-g -O2 -fPIC -fno-strict-aliasing -fno-strict-overflow -D_REENTRANT -DBLUE_LIBRARY"
+# The sources the system decides; Blue's own where there is one.
+audio=../dummy/audio_dummy.cpp
+[ -f audio_blue.cpp ] && audio=audio_blue.cpp
+clip=../dummy/clip_dummy.cpp
+[ -f clip_blue.cpp ] && clip=clip_blue.cpp
+sys="video_blue.cpp open_blue.cpp pause_blue.cpp
+     extfs_unix.cpp ../dummy/prefs_dummy.cpp
+     serial_unix.cpp ether_unix.cpp Linux/scsi_linux.cpp
+     ../dummy/prefs_editor_dummy.cpp $audio $clip"
+mkdir -p obj
+if ! make -j"${JOBS:-4}" library CXXFLAGS="$flags" CFLAGS="-g -O2 -fPIC" \
+        SYSSRCS="$(echo $sys)" LIBS="-lpthread -lm -lX11 -lasound" >> "$out/build.log" 2>&1; then
+    grep -E "error|undefined" "$out/build.log" | head -20 >&2
+    echo "Building SheepRazor failed; see $out/build.log" >&2
+    exit 1
+fi
+cp libSheepRazor.so "$lib"
+echo "$stamp" > "$out/stamp"

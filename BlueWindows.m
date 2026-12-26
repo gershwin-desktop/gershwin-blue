@@ -1,0 +1,335 @@
+/*
+ * Copyright (c) 2026 Simon Peter
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#import "BlueWindows.h"
+#import "BlueFiles.h"
+#import "BlueGuest.h"
+#import "BlueKeyboard.h"
+#import "Emulator/BlueEmu.h"
+
+#include <X11/Xlib.h>
+#include <unistd.h>
+
+#define MAX_WINDOWS 64
+
+static NSUInteger count;
+static Display *dpy;
+/* When a click was let go: the window manager then raises what it sees fit,
+   so the Mac's order has to be put back a moment later. */
+static NSTimeInterval clicked;
+
+NSUInteger BlueWindowsCount(void)
+{
+  return count;
+}
+
+/* The Mac's frontmost windows are the highlighted ones; floating palettes
+   sit above them. */
+static BOOL IsInFront(uint32_t address)
+{
+  BlueEmuWindow list[MAX_WINDOWS];
+
+  BlueEmuLock();
+  int n = BlueEmuWindows(list, MAX_WINDOWS);
+  BlueEmuUnlock();
+  for (int i = 0; i < n; i++)
+    {
+      if (list[i].address == address)
+        {
+          return list[i].hilited || list[i].floating;
+        }
+    }
+  return NO;
+}
+
+@interface BlueWindow : NSWindow
+{
+@public
+  uint32_t address, layer, version;
+  int contentTop;
+  BOOL floating;
+  BOOL dragged;    /* the button is down in it, so it stays where it is put */
+}
+@end
+
+@implementation BlueWindow
+/* Borderless windows refuse, and then no keys would arrive. */
+- (BOOL) canBecomeKeyWindow
+{
+  return YES;
+}
+
+- (BOOL) canBecomeMainWindow
+{
+  return YES;
+}
+
+/* Command keys are the Mac's, not Blue's menu's. */
+- (BOOL) performKeyEquivalent: (NSEvent *)event
+{
+  if ([event type] == NSKeyDown)
+    {
+      BlueKeyboardEvent(event);
+    }
+  return YES;
+}
+
+- (void) sendEvent: (NSEvent *)event
+{
+  NSEventType type = [event type];
+
+  if (type == NSKeyDown || type == NSKeyUp || type == NSFlagsChanged)
+    {
+      BlueKeyboardEvent(event);
+      return;
+    }
+  [super sendEvent: event];
+}
+@end
+
+@interface BlueWindowView : NSView
+@property (strong) NSBitmapImageRep *rep;
+@end
+
+@implementation BlueWindowView
+{
+  NSPoint grabbed;          /* the pointer when a title bar was pressed */
+  NSPoint origin;           /* where the window was then */
+  BOOL onTitle;
+}
+
+BLUE_FILES_DROP_METHODS
+
+- (BOOL) acceptsFirstMouse: (NSEvent *)event
+{
+  return YES;
+}
+
+- (BOOL) acceptsFirstResponder
+{
+  return YES;
+}
+
+- (void) drawRect: (NSRect)rect
+{
+  [[NSColor clearColor] set];
+  NSRectFill(rect);
+  [_rep drawInRect: [self bounds]];
+}
+
+- (void) mouseDown: (NSEvent *)event
+{
+  BlueWindow *window = (BlueWindow *)[self window];
+  NSPoint p = BlueGuestPointer();
+
+  [NSApp activateIgnoringOtherApps: YES];
+  [window makeKeyAndOrderFront: nil];
+  if (!IsInFront(window->address))
+    {
+      /* Another Mac window may cover this spot, so wait for the Mac. */
+      BlueEmuSelectWindow(window->address, window->layer);
+      for (int i = 0; i < 20 && !IsInFront(window->address); i++)
+        {
+          usleep(30000);
+        }
+    }
+  window->dragged = YES;
+  grabbed = [NSEvent mouseLocation];
+  origin = [window frame].origin;
+  onTitle = p.y < window->contentTop;
+  BlueGuestPress(p.x, p.y);
+}
+
+- (void) mouseDragged: (NSEvent *)event
+{
+  NSPoint p = BlueGuestPointer();
+
+  BlueEmuMouseMove(p.x, p.y);
+  /* The Mac drags an outline and moves the window on release; move ours
+     along meanwhile. */
+  if (onTitle)
+    {
+      NSPoint now = [NSEvent mouseLocation];
+
+      [[self window] setFrameOrigin: NSMakePoint(origin.x + now.x - grabbed.x,
+                                                 origin.y + now.y - grabbed.y)];
+    }
+}
+
+- (void) mouseUp: (NSEvent *)event
+{
+  NSPoint p = BlueGuestPointer();
+
+  BlueEmuMouseMove(p.x, p.y);
+  BlueEmuMouseButton(0);
+  ((BlueWindow *)[self window])->dragged = NO;
+  clicked = [NSDate timeIntervalSinceReferenceDate];
+}
+@end
+
+@implementation BlueWindows
+{
+  NSMutableDictionary *windows;     /* by guest address */
+  NSArray *order;                   /* guest addresses, front to back */
+  NSTimer *timer;
+  uint32_t serial;
+}
+
+- (void) start
+{
+  if (dpy == NULL)
+    {
+      dpy = XOpenDisplay(NULL);
+    }
+  windows = [[NSMutableDictionary alloc] init];
+  order = @[];
+  timer = [NSTimer scheduledTimerWithTimeInterval: 1.0 / 30 target: self
+    selector: @selector(windowsTick:) userInfo: nil repeats: YES];
+  /* Also while the button is down, to follow what is being dragged. */
+  [[NSRunLoop currentRunLoop] addTimer: timer forMode: NSEventTrackingRunLoopMode];
+}
+
+- (void) stop
+{
+  [timer invalidate];
+  for (BlueWindow *window in [windows allValues])
+    {
+      [window close];
+    }
+  [windows removeAllObjects];
+  count = 0;
+}
+
+- (BlueWindow *) newWindow: (NSRect)frame
+{
+  BlueWindow *window = [[BlueWindow alloc] initWithContentRect: frame
+    styleMask: NSBorderlessWindowMask backing: NSBackingStoreBuffered
+        defer: NO];
+  BlueWindowView *view = [[BlueWindowView alloc]
+    initWithFrame: NSMakeRect(0, 0, NSWidth(frame), NSHeight(frame))];
+
+  [window setReleasedWhenClosed: NO];
+  [window setOpaque: NO];
+  [window setBackgroundColor: [NSColor clearColor]];
+  [window setContentView: view];
+  [window makeFirstResponder: view];
+  [view registerForDraggedTypes: BlueFilesDragTypes()];
+  return window;
+}
+
+- (void) windowsTick: (NSTimer *)tick
+{
+  BlueEmuWindow list[MAX_WINDOWS];
+  NSMutableArray *now = [NSMutableArray array];
+  BOOL added = NO;
+
+  if (BlueEmuSerial() == serial)
+    {
+      return;
+    }
+  BlueEmuLock();
+  serial = BlueEmuSerial();
+  int n = BlueEmuWindows(list, MAX_WINDOWS);
+  CGFloat screen = NSHeight([[NSScreen mainScreen] frame]);
+
+  for (int i = 0; i < n; i++)
+    {
+      int w, h;
+      uint32_t version;
+      const uint32_t *pixels = BlueEmuWindowPixels(list[i].address, &w, &h,
+                                                   &version);
+
+      if (pixels == NULL)
+        {
+          continue;
+        }
+      NSNumber *key = @(list[i].address);
+      NSRect frame = NSMakeRect(list[i].x, screen - list[i].y - h, w, h);
+      BlueWindow *window = [windows objectForKey: key];
+
+      if (window == nil)
+        {
+          window = [self newWindow: frame];
+          window->address = list[i].address;
+          window->layer = list[i].layer;
+          [windows setObject: window forKey: key];
+          added = YES;
+        }
+      window->contentTop = list[i].contentTop;
+      window->floating = list[i].floating;
+      [window setTitle: [NSString stringWithCString: list[i].title
+                               encoding: NSMacOSRomanStringEncoding] ?: @""];
+      if (!window->dragged && !NSEqualRects([window frame], frame))
+        {
+          [window setFrame: frame display: NO];
+          window->version = version - 1;
+        }
+      if (window->version != version)
+        {
+          BlueWindowView *view = [window contentView];
+
+          window->version = version;
+          [view setRep: BlueGuestImage(pixels, w, h)];
+          [view setNeedsDisplay: YES];
+        }
+      [now addObject: key];
+    }
+  BlueEmuUnlock();
+
+  for (NSNumber *key in [windows allKeys])
+    {
+      if (![now containsObject: key])
+        {
+          [[windows objectForKey: key] close];
+          [windows removeObjectForKey: key];
+        }
+    }
+  count = [now count];
+  if (clicked && [NSDate timeIntervalSinceReferenceDate] - clicked > 0.3)
+    {
+      clicked = 0;
+      order = nil;
+    }
+  if (![now isEqual: order])
+    {
+      [self restack: now raise: added || [NSApp isActive]];
+      order = now;
+    }
+}
+
+/* "now" is front to back.  Unless raising, only new windows are put on screen,
+   so that Gershwin's windows keep their place. */
+- (void) restack: (NSArray *)now raise: (BOOL)raise
+{
+  BlueWindow *key = nil;
+
+  if (raise)
+    {
+      [NSApp activateIgnoringOtherApps: YES];
+    }
+  /* Back to front, each on top of the one before.  The server is asked
+     directly: GNUstep leaves a window that is already on screen where it is. */
+  for (NSNumber *address in [now reverseObjectEnumerator])
+    {
+      BlueWindow *window = [windows objectForKey: address];
+
+      if (raise || ![window isVisible])
+        {
+          [window orderFront: nil];
+          XRaiseWindow(dpy, (Window)(uintptr_t)[window windowRef]);
+        }
+      if (!window->floating && IsInFront([address unsignedIntValue]))
+        {
+          key = window;
+        }
+    }
+  XFlush(dpy);
+  if (raise)
+    {
+      [key makeKeyWindow];
+    }
+}
+@end

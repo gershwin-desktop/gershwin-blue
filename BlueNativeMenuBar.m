@@ -1,11 +1,12 @@
 /*
  * Copyright (c) 2026 Simon Peter
  *
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #import "BlueNativeMenuBar.h"
 #import "BlueGuestMenus.h"
+#import "BlueWindows.h"
 
 @implementation BlueNativeMenuBar
 {
@@ -51,12 +52,11 @@
                                          backing: NSBackingStoreBuffered
                                            defer: NO];
   [window setTitle: @"Blue"];
-  [window makeKeyAndOrderFront: nil];
   [window setReleasedWhenClosed: NO];
   [NSApp activateIgnoringOtherApps: YES];
   [NSApp setMainMenu: [self mainMenu]];
   [self nativeTick: nil];
-  timer = [NSTimer scheduledTimerWithTimeInterval: 2.0 target: self
+  timer = [NSTimer scheduledTimerWithTimeInterval: 0.1 target: self
     selector: @selector(nativeTick:) userInfo: nil repeats: YES];
 }
 
@@ -69,17 +69,68 @@
 
 - (void) choose: (NSMenuItem *)sender
 {
-  NSDictionary *menu = [menus objectAtIndex: [sender tag] / 1000];
-  int item = [sender tag] % 1000;
-  BOOL ok = BlueGuestChooseItem([[menu objectForKey: @"id"] intValue],
-                            [[menu objectForKey: @"left"] intValue], item);
+  NSDictionary *choice = [sender representedObject];
+  BOOL ok = BlueGuestChooseItem([[choice objectForKey: @"left"] intValue],
+                                [choice objectForKey: @"path"]);
 
-  NSLog(@"chose %@ > %@: %@", [menu objectForKey: @"title"], [sender title],
+  NSLog(@"chose %@ > %@: %@", [[sender menu] title], [sender title],
         ok ? @"done" : @"not found");
+}
+
+/* A Mac menu, or submenu, as a GNUstep one.  "path" leads to it from the
+   menu of the menu bar at "left". */
+- (NSMenu *) menu: (NSDictionary *)d title: (NSString *)title
+             left: (NSNumber *)left path: (NSArray *)path
+{
+  NSMenu *sub = [[NSMenu alloc] initWithTitle: title];
+  unsigned n = 0;
+
+  [sub setAutoenablesItems: NO];
+  for (NSDictionary *i in [d objectForKey: @"items"])
+    {
+      n++;
+      if ([[i objectForKey: @"title"] hasPrefix: @"-"])
+        {
+          [sub addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
+          continue;
+        }
+
+      NSArray *here = [path arrayByAddingObject: @[ [d objectForKey: @"id"], @(n) ]];
+      NSDictionary *under = [i objectForKey: @"submenu"];
+      NSMenuItem *item = (NSMenuItem *)[sub addItemWithTitle: [i objectForKey: @"title"]
+                                        action: under ? NULL : @selector(choose:)
+                                 keyEquivalent: [i objectForKey: @"key"]];
+
+      [item setEnabled: [[i objectForKey: @"enabled"] boolValue]];
+      [item setState: [[i objectForKey: @"checked"] boolValue]
+                        ? NSOnState : NSOffState];
+      if (under)
+        {
+          [sub setSubmenu: [self menu: under title: [i objectForKey: @"title"]
+                                 left: left path: here]
+                  forItem: item];
+        }
+      else
+        {
+          [item setTarget: self];
+          [item setRepresentedObject: @{ @"left": left, @"path": here }];
+        }
+    }
+  return sub;
 }
 
 - (void) nativeTick: (NSTimer *)tick
 {
+  /* A stand-in while the Mac has no window of its own on screen. */
+  if (BlueWindowsCount() > 0)
+    {
+      [window orderOut: nil];
+    }
+  else if (![window isVisible])
+    {
+      [window makeKeyAndOrderFront: nil];
+    }
+
   NSArray *now = BlueGuestReadMenus();
 
   if ([now count] == 0 || [now isEqual: menus])
@@ -94,36 +145,21 @@
     {
       NSDictionary *d = [menus objectAtIndex: m];
       NSString *title = [d objectForKey: @"title"];
-      unsigned n = 0;
 
       /* The Application menu (negative id) has no place here. */
       if ([[d objectForKey: @"id"] intValue] < 0 && [[d objectForKey: @"id"] intValue] != -16490)
         {
           continue;
         }
+      /* Nor has the Apple menu: Gershwin's own system menu is in its place. */
       if ([title isEqualToString: @"\x14"])
         {
-          title = @"Apple";
+          continue;
         }
-      NSMenu *sub = [[NSMenu alloc] initWithTitle: title];
-      [sub setAutoenablesItems: NO];
-      for (NSDictionary *i in [d objectForKey: @"items"])
-        {
-          n++;
-          if ([[i objectForKey: @"title"] hasPrefix: @"-"])
-            {
-              [sub addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
-              continue;
-            }
-          NSMenuItem *item = (NSMenuItem *)[sub addItemWithTitle: [i objectForKey: @"title"]
-                                            action: @selector(choose:)
-                                     keyEquivalent: [i objectForKey: @"key"]];
-          [item setTarget: self];
-          [item setTag: m * 1000 + n];
-          [item setEnabled: [[i objectForKey: @"enabled"] boolValue]];
-        }
-      [main setSubmenu: sub forItem: [main addItemWithTitle: title
-                                                     action: NULL keyEquivalent: @""]];
+      [main setSubmenu: [self menu: d title: title
+                              left: [d objectForKey: @"left"] path: @[]]
+               forItem: [main addItemWithTitle: title action: NULL
+                                 keyEquivalent: @""]];
     }
   [NSApp setMainMenu: main];
 }

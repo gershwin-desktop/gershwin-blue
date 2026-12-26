@@ -1,23 +1,19 @@
 /*
  * Copyright (c) 2026 Simon Peter
  *
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #import "BlueOverlayMenuBar.h"
 #import "BlueGuest.h"
+#import "Emulator/BlueEmu.h"
 
 #include <X11/Xlib.h>
 
-#define SHOT_PATH [NSTemporaryDirectory() stringByAppendingPathComponent: @"blue-shot.bmp"]
+/* The menu in the menu bar and the submenus open from it. */
+#define LEVELS 5
 
 static Display *dpy;
-
-static NSPoint GuestPointer(void)
-{
-  NSPoint p = [NSEvent mouseLocation];
-  return NSMakePoint(p.x, NSHeight([[NSScreen mainScreen] frame]) - p.y);
-}
 
 static BOOL buttonDown = NO;
 
@@ -46,22 +42,22 @@ static BOOL buttonDown = NO;
 
 - (void) mouseDown: (NSEvent *)event
 {
-  NSPoint p = GuestPointer();
+  NSPoint p = BlueGuestPointer();
   BlueGuestPress(p.x, p.y);
   buttonDown = YES;
 }
 
 - (void) mouseDragged: (NSEvent *)event
 {
-  NSPoint p = GuestPointer();
-  BlueGuestMouse(p.x, p.y);
+  NSPoint p = BlueGuestPointer();
+  BlueEmuMouseMove(p.x, p.y);
 }
 
 - (void) mouseUp: (NSEvent *)event
 {
-  NSPoint p = GuestPointer();
-  BlueGuestMouse(p.x, p.y);
-  BlueGuestCommand(@"up");
+  NSPoint p = BlueGuestPointer();
+  BlueEmuMouseMove(p.x, p.y);
+  BlueEmuMouseButton(0);
   buttonDown = NO;
 }
 @end
@@ -85,7 +81,7 @@ static NSWindow *GuestWindow(void)
 
 @implementation BlueOverlayMenuBar
 {
-  NSWindow *bar, *drop;
+  NSWindow *bar, *drops[LEVELS];
   NSTimer *timer;
 }
 
@@ -96,7 +92,10 @@ static NSWindow *GuestWindow(void)
       dpy = XOpenDisplay(NULL);
     }
   bar = GuestWindow();
-  drop = GuestWindow();
+  for (int i = 0; i < LEVELS; i++)
+    {
+      drops[i] = GuestWindow();
+    }
   timer = [NSTimer scheduledTimerWithTimeInterval: 0.1 target: self
     selector: @selector(overlayTick:) userInfo: nil repeats: YES];
 }
@@ -105,17 +104,20 @@ static NSWindow *GuestWindow(void)
 {
   [timer invalidate];
   [bar close];
-  [drop close];
+  for (int i = 0; i < LEVELS; i++)
+    {
+      [drops[i] close];
+    }
 }
 
-- (void) show: (NSRect)guestRect in: (NSWindow *)window from: (NSData *)bmp
+- (void) show: (NSRect)guestRect in: (NSWindow *)window
 {
   BlueGuestView *view = [window contentView];
   CGFloat screen = NSHeight([[NSScreen mainScreen] frame]);
   NSRect frame = NSMakeRect(NSMinX(guestRect), screen - NSMaxY(guestRect),
                             NSWidth(guestRect), NSHeight(guestRect));
 
-  [view setRep: BlueGuestCrop(bmp, guestRect)];
+  [view setRep: BlueGuestCrop(guestRect)];
   if (NSEqualRects([window frame], frame) == NO || [window isVisible] == NO)
     {
       [window setFrame: frame display: NO];
@@ -130,32 +132,44 @@ static NSWindow *GuestWindow(void)
 {
   unsigned barHeight = BlueGuestRead(0x0baa, 2);
   uint32_t save = BlueGuestRead(BlueGuestRead(0x0b5c, 4) & 0x7fffffff, 4) & 0x7fffffff;
-  BOOL open = save != 0 && BlueGuestRead(save, 2) != 0;
+  /* The offset of the deepest open menu's 28-byte entry; 0 with none open. */
+  unsigned open = save != 0 ? BlueGuestRead(save, 2) : 0;
+  int shown = 0;
 
   if (open || buttonDown)
     {
-      NSPoint p = GuestPointer();
-      BlueGuestMouse(p.x, p.y);
+      NSPoint p = BlueGuestPointer();
+      BlueEmuMouseMove(p.x, p.y);
     }
-  BlueGuestCommand([@"shot " stringByAppendingString: SHOT_PATH]);
-  NSData *bmp = [NSData dataWithContentsOfFile: SHOT_PATH];
   CGFloat width = NSWidth([[NSScreen mainScreen] frame]);
 
-  [self show: NSMakeRect(0, 0, width, barHeight ?: 20) in: bar from: bmp];
-  if (open)
+  /* The Mac's menu bar belongs on screen only while Blue is in front. */
+  if (![NSApp isActive] && !open && !buttonDown)
     {
-      /* The first open menu: its rectangle starts its 28-byte entry. */
-      int top = (int16_t)BlueGuestRead(save + 28, 2), left = (int16_t)BlueGuestRead(save + 30, 2);
-      int bottom = (int16_t)BlueGuestRead(save + 32, 2), right = (int16_t)BlueGuestRead(save + 34, 2);
+      [bar orderOut: nil];
+      for (int i = 0; i < LEVELS; i++)
+        {
+          [drops[i] orderOut: nil];
+        }
+      return;
+    }
+  [self show: NSMakeRect(0, 0, width, barHeight ?: 20) in: bar];
+  /* Each open menu's rectangle starts its entry. */
+  for (unsigned off = 28; off <= open && shown < LEVELS; off += 28)
+    {
+      int top = (int16_t)BlueGuestRead(save + off, 2), left = (int16_t)BlueGuestRead(save + off + 2, 2);
+      int bottom = (int16_t)BlueGuestRead(save + off + 4, 2), right = (int16_t)BlueGuestRead(save + off + 6, 2);
 
       if (bottom > top && right > left)
         {
           [self show: NSMakeRect(left, top, right - left, bottom - top)
-                  in: drop from: bmp];
-          return;
+                  in: drops[shown++]];
         }
     }
-  [drop orderOut: nil];
+  while (shown < LEVELS)
+    {
+      [drops[shown++] orderOut: nil];
+    }
 }
 
 @end

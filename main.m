@@ -1,21 +1,25 @@
 /*
  * Copyright (c) 2026 Simon Peter
  *
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
 #import <AppKit/AppKit.h>
 
 #import "BlueDownload.h"
+#import "BlueClipboard.h"
 #import "BlueEmulator.h"
-#import "BlueGuest.h"
+#import "BlueFiles.h"
 #import "BlueNativeMenuBar.h"
 #import "BlueOverlayMenuBar.h"
 #import "BluePreferences.h"
 #import "BlueScreenView.h"
 #import "BlueStartup.h"
+#import "BlueWindows.h"
+#import "Emulator/BlueEmu.h"
 
 #include <signal.h>
+#include <unistd.h>
 
 static NSString * const BlueMenuBarDefault = @"BlueMenuBar";
 static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
@@ -34,6 +38,7 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   NSTimer *bootTimer;
   NSDate *bootStart;
   NSWindow *screenWindow;
+  BlueWindows *windows;
   BOOL ready;
 }
 
@@ -109,6 +114,25 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   [startup close];
 }
 
+/* A file for the Mac, from the file manager or dropped on Blue's icon. */
+- (BOOL) application: (NSApplication *)app openFile: (NSString *)path
+{
+  BlueEmuSetPaused(0);
+  return BlueFilesOpen(path);
+}
+
+/* Once the guest has shut itself down there is nothing left to show. */
+- (void) watchTick: (NSTimer *)tick
+{
+  if (![emulator running])
+    {
+      [tick invalidate];
+      [NSApp terminate: nil];
+      return;
+    }
+  BlueClipboardSync();
+}
+
 /* The startup window closing leaves Blue with its menus only. */
 - (BOOL) applicationShouldTerminateAfterLastWindowClosed: (NSApplication *)app
 {
@@ -128,16 +152,14 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
       return;
     }
   [startup show: @"Starting the Blue Environment..." fraction: MIN(seconds / usual, 0.95)];
-  if (BlueGuestConnected() == NO)
-    {
-      BlueGuestConnect(5999);
-    }
-  else if ([emulator booted])
+  if ([emulator booted])
     {
       [tick invalidate];
       [[NSUserDefaults standardUserDefaults] setDouble: seconds
                                                 forKey: BlueBootTimeDefault];
       [self started];
+      [NSTimer scheduledTimerWithTimeInterval: 0.3 target: self
+        selector: @selector(watchTick:) userInfo: nil repeats: YES];
     }
 }
 
@@ -150,6 +172,9 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
       [self fail: error];
       return;
     }
+  /* Also while starting: the Mac may have something to ask. */
+  windows = [[BlueWindows alloc] init];
+  [windows start];
   bootStart = [NSDate date];
   bootTimer = [NSTimer scheduledTimerWithTimeInterval: 0.5 target: self
     selector: @selector(bootTick:) userInfo: nil repeats: YES];
@@ -171,12 +196,6 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   preferences = [[BluePreferences alloc] init];
   [preferences setDelegate: self];
 
-  /* An emulator already running, as when working on Blue. */
-  if (BlueGuestConnect(5999))
-    {
-      [self started];
-      return;
-    }
   download = [[BlueDownload alloc] initWithFolder: folder];
   emulator = [[BlueEmulator alloc] initWithFolder: folder];
   startup = [[BlueStartup alloc] initWithTarget: self
@@ -215,7 +234,14 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   NSLog(@"Blue: quitting");
   [download stop];
   [menuBar stop];
+  [windows stop];
   [emulator stop];
+  if ([emulator running])
+    {
+      /* Its thread must not see the program being taken apart. */
+      [[NSUserDefaults standardUserDefaults] synchronize];
+      _exit(0);
+    }
 }
 @end
 
