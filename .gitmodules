@@ -13,3 +13,6 @@
 [submodule "Backends/Executor2000/executor"]
 	path = Backends/Executor2000/executor
 	url = https://github.com/autc04/executor
+[submodule "Backends/Previous/previous"]
+	path = Backends/Previous/previous
+	url = https://github.com/rhetorica/previous

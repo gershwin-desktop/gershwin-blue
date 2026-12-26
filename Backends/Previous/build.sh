@@ -1,8 +1,7 @@
 #!/bin/sh
-# Builds libprevious.so from Previous's sources at the revision named in
-# upstream.revision.  They are fetched into previous/ here and stay as they
-# came: a copy of them gets the patches in patches/ and Blue's own files from
-# Emulator/ and ../../Common.  Nothing is done when none of those has changed.
+# Builds libprevious.so from the previous submodule here, which stays as it was
+# checked out: a copy of it gets the patches in patches/ and Blue's own files
+# from Emulator/ and ../../Common.  Nothing is done when none of those has changed.
 set -e
 # Called from Blue's GNUmakefile, whose settings are not Previous's.
 unset MAKEFLAGS MFLAGS MAKELEVEL CC CXX CPP CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
@@ -13,25 +12,20 @@ out=$top/obj-emulator
 name=Previous
 . "$top/../../Common/build-steps.sh"
 lib=$out/libprevious.so
-source=$top/previous
-repository=https://svn.code.sf.net/p/previous/code/trunk
-revision=$(cat "$top/upstream.revision")
 
-# Previous is kept in Subversion, so it is exported rather than a submodule.
-if [ "$(cat "$source/.revision" 2>/dev/null)" != "$revision" ]; then
-    say "fetching its sources, revision $revision (this takes a while)"
-    rm -rf "$source" "$source.part"
-    svn export -q -r "$revision" "$repository@$revision" "$source.part" || {
-        echo "Previous r$revision could not be fetched (is subversion installed?)" >&2
+# A fresh clone does not have the submodule yet.  One that is there is left at
+# whatever version it has been moved to.
+if [ ! -e "$top/previous/.git" ]; then
+    say "fetching its sources"
+    # Blue used to export them from Subversion into the same folder.
+    [ ! -f "$top/previous/.revision" ] || rm -rf "$top/previous"
+    git -C "$top" submodule update --init --progress previous || {
+        echo "Previous is missing and could not be fetched" >&2
         exit 1
     }
-    # The machines' ROMs come with it; Blue asks before it fetches one.
-    rm -f "$source.part"/src/*.BIN
-    echo "$revision" > "$source.part/.revision"
-    mv "$source.part" "$source"
 fi
 
-stamp=$(cd "$top" && { echo "$revision"
+stamp=$(cd "$top" && { git -C previous rev-parse HEAD 2>/dev/null || true
                        cat build.sh patches/*.patch Emulator/* "$common"/Blue*; } | sha256sum)
 if [ -f "$lib" ] && [ "$(cat "$out/stamp" 2>/dev/null)" = "$stamp" ]; then
     say "up to date"
@@ -41,10 +35,12 @@ fi
 rm -rf "$out"
 mkdir -p "$out"
 say "copying its sources and applying Blue's patches"
-cp -a "$source" "$out/tree"
+cp -a "$top/previous" "$out/tree"
+# The machines' ROMs come with it; Blue asks before it fetches one.
+rm -f "$out/tree/.git" "$out"/tree/src/*.BIN
 for p in "$top"/patches/*.patch; do
     patch -s -p1 -d "$out/tree" < "$p" || {
-        echo "$p does not apply to Previous r$revision; see README.md" >&2
+        echo "$p does not apply to this Previous; see README.md" >&2
         exit 1
     }
 done

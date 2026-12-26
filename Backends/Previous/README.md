@@ -5,8 +5,7 @@ Runs the system software of the 68030 and 68040 workstations that
 built by default: add `Previous` to the `BACKENDS` line of the top
 `GNUmakefile`, or run `make BACKENDS="SheepRazor Previous"`.
 
-Building it also needs `libsdl3-dev`, `libpng-dev`, `zlib1g-dev`, `cmake` and
-`subversion`.
+Building it also needs `libsdl3-dev`, `libpng-dev`, `zlib1g-dev` and `cmake`.
 
 ## What differs from the other backends
 
@@ -22,12 +21,16 @@ no opening of files or dropping them on the guest, and no disk and CD library.
 
 ## Updating Previous
 
-Previous is kept in Subversion, so it is not a submodule. `build.sh` exports
-the revision named in `upstream.revision` into `previous/`, which is never
-edited, and applies `patches/` to a copy. To move to a newer one:
+Previous is developed in Subversion on SourceForge. The submodule `previous/` is
+[rhetorica/previous](https://github.com/rhetorica/previous), an unofficial
+nightly mirror of it on GitHub, at revision 1858 (version 4.5). It is never
+edited: the build applies `patches/` to a copy. To move to a newer one:
 
-    echo <revision> > Backends/Previous/upstream.revision
+    git -C Backends/Previous/previous fetch
+    git -C Backends/Previous/previous checkout <commit>
     make BACKENDS=Previous
+
+Each commit of the mirror names its Subversion revision.
 
 If the patch no longer applies, the build says so; redo it against the new
 sources and save it again with `git diff`.
@@ -40,4 +43,4 @@ Previous is under the GNU General Public License, version 2 or later, and so is
 is under the BSD 2-Clause License, as Blue.
 Its NeXTdimension graphics board is left out of the build, because the i860
 emulator it needs is licensed for non-commercial use only. The ROM images that
-Previous's sources carry are removed after the export and are not part of Blue.
+Previous's sources carry are left out of the build and are not part of Blue.
