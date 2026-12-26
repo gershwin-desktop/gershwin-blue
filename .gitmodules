@@ -10,3 +10,6 @@
 [submodule "Backends/DingusPPC/dingusppc"]
 	path = Backends/DingusPPC/dingusppc
 	url = https://github.com/dingusdev/dingusppc
+[submodule "Backends/Executor2000/executor"]
+	path = Backends/Executor2000/executor
+	url = https://github.com/autc04/executor

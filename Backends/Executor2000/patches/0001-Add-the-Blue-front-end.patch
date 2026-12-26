@@ -1,0 +1,25 @@
+From 29dd71d7f1e4959e5bccd91644ec3ae4dcb1f44d Mon Sep 17 00:00:00 2001
+From: probonopd <probonopd@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 17:24:00 +0000
+Subject: [PATCH 1/2] Add the Blue front end
+
+---
+ src/CMakeLists.txt | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index f2c5e8a..8560218 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -141,6 +141,8 @@ add_subdirectory(config/front-ends/sdl2)
+ add_subdirectory(config/front-ends/qt)
+ add_subdirectory(config/front-ends/wayland)
+ add_subdirectory(config/front-ends/headless)
++# Blue copies its front end there.
++add_subdirectory(config/front-ends/blue)
+ 
+ function(linkheader from to variant)
+     if(DEFINED ARGV3)
+-- 
+2.43.0
+

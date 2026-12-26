@@ -1,0 +1,38 @@
+# Executor 2000 backend
+
+[Executor 2000](https://github.com/autc04/executor) reimplements the classic
+68k system, so this backend needs no ROM, no disk and no download.  It is not
+built by default: add `Executor2000` to the `BACKENDS` line of Blue's
+`GNUmakefile`.
+
+Building it needs CMake, Ruby, Perl, Bison, the Boost filesystem, program
+options and JSON development files, and ALSA's.
+
+The emulator runs as a process of its own (in the bundle's Resources), not
+inside Blue; `Emulator/blue_shm.h` says why and how the two talk.
+
+The guest is one screen in a window, with its own menus.  It sees two volumes:
+the shared folder and "Blue System", which holds its System Folder.  Start
+programs by opening them in its file browser.
+
+Text copied on the host pastes into the guest.  Text copied in the guest
+reaches the host after Command-C or Command-X, not after a menu's Copy when the
+program keeps a clipboard of its own.  Quit ends a program that asks whether to
+save after five seconds, losing what was not saved.
+
+Not offered: a window for each guest window, Gershwin's menu bar, opening a
+file from Gershwin, disks and CDs from the library, system versions, network,
+PowerPC-only programs, and the guest's own pointer shapes.
+
+## Updating Executor
+
+    git -C Backends/Executor2000/executor fetch
+    git -C Backends/Executor2000/executor checkout <new version>
+    make
+
+If a patch no longer applies, the build names it.
+
+## License
+
+Executor is under an MIT style license (see its `COPYING`); the debugger built
+into it, cxmon, is GPL 2 or later, so the program as built is too.
