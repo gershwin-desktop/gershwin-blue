@@ -74,6 +74,7 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
 {
   [[NSUserDefaults standardUserDefaults] setObject: newKind
                                             forKey: BlueMenuBarDefault];
+  [[NSUserDefaults standardUserDefaults] synchronize];
   [self showMenuBar: newKind];
 }
 
