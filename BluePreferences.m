@@ -7,6 +7,7 @@
 #import "BluePreferences.h"
 
 #import "BlueBackends.h"
+#import "BlueStorage.h"
 #import "BlueWindows.h"
 
 NSString * const BlueMenuBarMacOS = @"overlay";
@@ -18,6 +19,7 @@ NSString * const BlueMenuBarGershwin = @"native";
   NSPopUpButton *choice;
   NSPopUpButton *which;
   NSPopUpButton *system;
+  BlueStorage *storage;
 }
 
 - (void) label: (NSString *)text at: (CGFloat)y
@@ -102,8 +104,15 @@ NSString * const BlueMenuBarGershwin = @"native";
       [[window contentView] addSubview: library];
     }
 
+  NSButton *downloads = [[NSButton alloc]
+                          initWithFrame: NSMakeRect(115, 52, 100, 24)];
+  [downloads setTitle: @"Downloads..."];
+  [downloads setTarget: self];
+  [downloads setAction: @selector(storage:)];
+  [[window contentView] addSubview: downloads];
+
   /* A suspended Mac takes no processor time. */
-  NSButton *suspend = [[NSButton alloc] initWithFrame: NSMakeRect(20, 52, 180, 24)];
+  NSButton *suspend = [[NSButton alloc] initWithFrame: NSMakeRect(20, 52, 90, 24)];
   [suspend setButtonType: NSSwitchButton];
   [suspend setTitle: @"Suspend"];
   [suspend setTarget: self];
@@ -163,6 +172,16 @@ NSString * const BlueMenuBarGershwin = @"native";
 - (void) library: (id)sender
 {
   [_delegate showLibrary: sender];
+}
+
+- (void) storage: (id)sender
+{
+  if (storage == nil)
+    {
+      storage = [[BlueStorage alloc]
+                  initWithBackend: [[_delegate backend] name]];
+    }
+  [storage show];
 }
 
 - (void) screen: (id)sender

@@ -6,6 +6,8 @@
 
 #import "BlueMedia.h"
 
+#include "BlueDisk.h"
+
 NSString * const BlueInfiniteHDDefault = @"BlueInfiniteHD";
 
 static NSString * const Site = @"https://infinitemac.org";
@@ -354,6 +356,30 @@ static NSString *CacheName(NSDictionary *item)
   return [self driveCaching: item ? CacheName(item) : [self libraryName]];
 }
 
+/* Saves fetching again what an earlier version of the library disk has. */
+- (void) reuse: (NSString *)description
+{
+  NSString *cache = [self path: @"cache"];
+  NSString *start = [[self libraryName] stringByAppendingString: @" old "];
+  BlueDisk *disk = BlueDiskOpen([description fileSystemRepresentation]);
+
+  if (disk == NULL)
+    {
+      return;
+    }
+  for (NSString *file in [[NSFileManager defaultManager]
+                           directoryContentsAtPath: cache])
+    {
+      if ([file hasPrefix: start]
+          && [[file pathExtension] isEqualToString: @"data"])
+        {
+          BlueDiskReuse(disk, [[cache stringByAppendingPathComponent:
+            [file stringByDeletingPathExtension]] fileSystemRepresentation]);
+        }
+    }
+  BlueDiskClose(disk);
+}
+
 /* Writing a drive's file is what inserts a disk. */
 - (NSString *) fill: (NSDictionary *)keys
 {
@@ -375,6 +401,16 @@ static NSString *CacheName(NSDictionary *item)
   if (empty == nil)
     {
       return @"Every drive has a disk in it. Eject one first.";
+    }
+  /* Kept beside the cache, so that the rest can be downloaded later. */
+  NSString *description = [[keys objectForKey: @"cache"]
+    stringByAppendingPathExtension: @"disk"];
+
+  [text writeToFile: description atomically: YES
+           encoding: NSUTF8StringEncoding error: NULL];
+  if ([[keys objectForKey: @"kind"] isEqualToString: @"chunks"])
+    {
+      [self reuse: description];
     }
   if (![text writeToFile: empty atomically: YES
                 encoding: NSUTF8StringEncoding error: NULL])
@@ -451,8 +487,9 @@ static NSString *CacheName(NSDictionary *item)
     : @"Infinite Mac could not be reached." };
 }
 
-/* The software library disk.  Its cache is thrown away when the site makes
-   the disk anew, as the site's old pieces then go away. */
+/* The software library disk.  When the site makes the disk anew, its old
+   pieces there go away, so the disk starts anew here too.  The old cache is
+   set aside, not deleted, and gives the new one what has not changed. */
 - (NSString *) readInfiniteHD
 {
   NSFileManager *files = [NSFileManager defaultManager];
@@ -465,6 +502,25 @@ static NSString *CacheName(NSDictionary *item)
     [@"cache" stringByAppendingPathComponent: name]];
   NSString *old = [NSString stringWithContentsOfFile: manifest
     encoding: NSUTF8StringEncoding error: NULL];
+
+  if ([self driveHolding: nil] != nil)
+    {
+      return nil;
+    }
+
+  /* Downloaded whole, it needs the site no longer: keep it as it is. */
+  if (old != nil && [files fileExistsAtPath: sizeFile])
+    {
+      NSData *map = [NSData dataWithContentsOfFile:
+        [cache stringByAppendingString: @".map"]];
+      NSUInteger pieces = [[old componentsSeparatedByString: @"\n"] count];
+
+      if ([map length] == pieces && memchr([map bytes], 0, pieces) == NULL)
+        {
+          return nil;
+        }
+    }
+
   NSString *base = nil;
   NSString *script = MainScript(&base);
   NSString *module = script
@@ -490,10 +546,20 @@ static NSString *CacheName(NSDictionary *item)
 
       if (![now isEqualToString: old])
         {
-          [files removeItemAtPath: [cache stringByAppendingString: @".data"]
-                            error: NULL];
-          [files removeItemAtPath: [cache stringByAppendingString: @".map"]
-                            error: NULL];
+          NSDateFormatter *date = [[NSDateFormatter alloc] init];
+
+          [date setDateFormat: @"yyyyMMdd HHmmss"];
+          NSString *aside = [cache stringByAppendingFormat: @" old %@",
+            [date stringFromDate: [NSDate date]]];
+
+          for (NSString *suffix in @[ @"data", @"map", @"disk" ])
+            {
+              [files moveItemAtPath:
+                       [cache stringByAppendingPathExtension: suffix]
+                             toPath:
+                       [aside stringByAppendingPathExtension: suffix]
+                              error: NULL];
+            }
           [now writeToFile: manifest atomically: YES
                   encoding: NSUTF8StringEncoding error: NULL];
         }

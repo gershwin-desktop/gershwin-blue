@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -197,6 +198,46 @@ static bool Get(BlueDisk *d, const std::string &url, const char *range,
   return false;
 }
 
+/* Whether the cache has the piece by now, perhaps from another process. */
+static bool Cached(BlueDisk *d, long long index)
+{
+  char flag = Absent;
+
+  if (pread(d->map, &flag, 1, index) == 1 && flag == Present)
+    {
+      d->present[index] = Present;
+    }
+  return d->present[index] == Present;
+}
+
+/* Writes a whole piece and marks it, unless the cache has it and "replace" is
+   not set.  The map is locked so that a piece fetched late by one process
+   never covers what another has written since. */
+static bool Store(BlueDisk *d, long long index, const void *bytes,
+                  size_t length, bool replace)
+{
+  char flag = Present;
+  bool done = true;
+
+  if (flock(d->map, LOCK_EX) != 0)
+    {
+      return false;
+    }
+  if (replace || !Cached(d, index))
+    {
+      done = (length == 0
+              || pwrite(d->data, bytes, length, index * d->chunkSize)
+                   == (ssize_t)length)
+        && pwrite(d->map, &flag, 1, index) == 1;
+      if (done)
+        {
+          d->present[index] = Present;
+        }
+    }
+  flock(d->map, LOCK_UN);
+  return done;
+}
+
 /* Puts piece "index" into the cache. */
 static bool Fetch(BlueDisk *d, long long index)
 {
@@ -204,6 +245,10 @@ static bool Fetch(BlueDisk *d, long long index)
   size_t length = (size_t)std::min(d->chunkSize, d->size - start);
   Body body;
 
+  if (Cached(d, index))
+    {
+      return true;
+    }
   if (d->chunks)
     {
       /* A missing or "-" line is a piece of zeros, which the file has. */
@@ -243,13 +288,8 @@ static bool Fetch(BlueDisk *d, long long index)
           return false;
         }
     }
-  size_t have = std::min(length, body.bytes.size());
-  if (have && pwrite(d->data, body.bytes.data(), have, start) != (ssize_t)have)
-    {
-      return false;
-    }
-  d->present[index] = Present;
-  return pwrite(d->map, &d->present[index], 1, index) == 1;
+  return Store(d, index, body.bytes.data(),
+               std::min(length, body.bytes.size()), false);
 }
 
 /* Reads or writes the source's bytes, fetching what is not there. */
@@ -274,15 +314,17 @@ static size_t Raw(BlueDisk *d, uint8_t *to, const uint8_t *from,
 
       if (d->present[index] == Absent)
         {
+          /* A piece written whole need not be fetched first. */
           if (whole)
             {
-              d->present[index] = Present;
-              if (pwrite(d->map, &d->present[index], 1, index) != 1)
+              if (!Store(d, index, from + done, n, true))
                 {
                   break;
                 }
+              done += n;
+              continue;
             }
-          else if (!Fetch(d, index))
+          if (!Fetch(d, index))
             {
               break;
             }
@@ -449,4 +491,48 @@ size_t BlueDiskWrite(BlueDisk *d, const void *from, long long offset,
     }
   length = (size_t)std::min((long long)length, d->length - offset);
   return Raw(d, NULL, (const uint8_t *)from, d->offset + offset, length);
+}
+
+long long BlueDiskPieces(BlueDisk *d)
+{
+  return (long long)d->present.size();
+}
+
+int BlueDiskFetch(BlueDisk *d, long long piece)
+{
+  return piece >= 0 && piece < BlueDiskPieces(d)
+    && (d->present[piece] == Present || Fetch(d, piece));
+}
+
+void BlueDiskReuse(BlueDisk *d, const char *cache)
+{
+  std::string from = cache;
+  int data = open((from + ".data").c_str(), O_RDONLY);
+  int map = open((from + ".map").c_str(), O_RDONLY);
+  std::vector<uint8_t> bytes((size_t)d->chunkSize);
+
+  for (long long i = 0; d->chunks && data >= 0 && map >= 0
+         && i < BlueDiskPieces(d) && i < (long long)d->hashes.size(); i++)
+    {
+      size_t length = (size_t)std::min(d->chunkSize, d->size - i * d->chunkSize);
+      char flag = Absent;
+
+      /* The hash also tells a piece the guest has written to. */
+      if (d->present[i] == Absent && pread(map, &flag, 1, i) == 1
+          && flag == Present
+          && pread(data, bytes.data(), length, i * d->chunkSize)
+               == (ssize_t)length
+          && Hash(bytes.data(), length) == d->hashes[i])
+        {
+          Store(d, i, bytes.data(), length, false);
+        }
+    }
+  if (data >= 0)
+    {
+      close(data);
+    }
+  if (map >= 0)
+    {
+      close(map);
+    }
 }

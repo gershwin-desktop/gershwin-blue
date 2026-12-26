@@ -22,7 +22,10 @@ Blue_OBJC_FILES = main.m BlueBackends.m BlueGuest.m BlueGuestMenus.m \
 	BlueDownload.m BlueScreenView.m BlueStartup.m BlueWindows.m \
 	BlueKeyboard.m BlueClipboard.m BlueFiles.m \
 	BlueMedia.m BlueLibrary.m
-Blue_GUI_LIBS = -lX11
+# The disks kept on this computer, and the reader that completes them.
+Blue_OBJC_FILES += BlueStorage.m
+Blue_CC_FILES += Common/BlueDisk.cpp
+Blue_GUI_LIBS = -lX11 -lcurl
 Blue_RESOURCE_FILES = Icons/BlueArchive.png Icons/BlueEncoded.png
 ADDITIONAL_OBJCFLAGS += -fobjc-arc -Wall -ICommon
 

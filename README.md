@@ -71,9 +71,14 @@ disks from a third-party web archive into the environment while it runs:
 - CDs and floppies from the archive's catalog. A disk's window opens when it
   has been mounted; **Eject** takes it out, as unticking does Infinite HD.
 
-Nothing is downloaded whole. What the environment reads is fetched as it goes
-and kept in `media/cache` in the backend's folder. Changes to Infinite HD are
-lost when the archive builds it anew.
+Disks are not downloaded whole by themselves. What the environment reads is
+fetched as it goes and kept in a sparse file in `media/cache` in the backend's
+folder, to be used again the next time; Blue deletes none of it on its own.
+**Downloads...** in Preferences lists
+these, removes them, or downloads the rest of one. When the archive builds
+Infinite HD anew, the disk starts anew with what has not changed, and the old
+one, with any changes made to it, is set aside under **Downloads...**. A disk
+downloaded whole stays as it is.
 
 The environment's menus show in Gershwin's menu bar. "Show Blue Menu Bar" in
 the Blue menu, or Preferences, puts the environment's own menu bar over the
