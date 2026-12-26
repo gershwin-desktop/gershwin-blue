@@ -14,4 +14,5 @@ after-all::
 	cp obj-emulator/lib$(EMULATOR_LIB).so $(BUNDLE_NAME).backend/Resources/
 	$(CXX) -std=c++17 -O2 -Wall -I../../Common ../../Common/BlueEmuHost.cpp \
 	  -o $(BUNDLE_NAME).backend/Resources/blue-emulator \
-	  -Lobj-emulator -l$(EMULATOR_LIB) -lpthread -Wl,-rpath,'$$ORIGIN'
+	  -Lobj-emulator -l$(EMULATOR_LIB) -lpthread -ldl \
+	  -Wl,--export-dynamic-symbol=snd_pcm_writei -Wl,-rpath,'$$ORIGIN'

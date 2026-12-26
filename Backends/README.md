@@ -42,6 +42,10 @@ so the principal class needs no change. What this asks of the emulator:
   Reading directly uses `process_vm_readv`, which only Linux has; elsewhere
   every read is a message.
 
+On Quit the emulator process is muted, so that the guest is not heard beeping
+as it shuts down. This works for sound written with ALSA's `snd_pcm_writei`;
+an emulator that plays another way is not muted.
+
 Check with `nm -DC <name>.backend/<name>` that no emulator code is in the
 bundle. Files that run in Blue (the principal class and what is linked with
 it) are BSD-2-Clause and hold no emulator code; files built into the emulator

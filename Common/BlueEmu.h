@@ -74,6 +74,11 @@ void BlueEmuSetPaused(int paused);
 /* Copies guest memory; 0 when the range is not readable. */
 int BlueEmuPeek(uint32_t address, void *out, uint32_t length);
 
+/* Silences what the emulator plays from now on, or lets it be heard again.
+   Blue's side and the emulator process do this themselves (BlueEmuHost.cpp),
+   so an emulator's library does not define it and its table has NULL. */
+void BlueEmuSetMuted(int muted) __attribute__((weak));
+
 /* Optional: guest memory that lies in one piece in the emulator, "host" being
    where "address" is, so that Blue can read it without asking the emulator.
    Gives the number of ranges, asked once the first frame is out. */
@@ -106,6 +111,7 @@ typedef struct
   void (*SetClipboard)(const char *text, uint32_t length);
   void (*SetPaused)(int paused);
   int (*Peek)(uint32_t address, void *out, uint32_t length);
+  void (*SetMuted)(int muted);   /* may be NULL */
 } BlueEmuAPI;
 
 /* What an emulator library exports. */

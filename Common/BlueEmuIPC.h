@@ -108,8 +108,9 @@ enum
   BlueOpenMessage,          /* followed by the Mac path */
   BlueClipboardMessage,     /* the text is in hostClip */
   BluePausedMessage,        /* a: paused */
-  BluePeekMessage           /* a: address, b: length; answered by a byte,
+  BluePeekMessage,          /* a: address, b: length; answered by a byte,
                                1 when readable, and the bytes */
+  BlueMutedMessage          /* a: muted */
 };
 
 #endif

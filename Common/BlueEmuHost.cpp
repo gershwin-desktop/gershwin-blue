@@ -13,6 +13,7 @@
 
 #include "BlueEmuIPC.h"
 
+#include <dlfcn.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,7 +27,47 @@
 
 static const BlueEmuAPI *emu;
 static BlueShared *memory;
-static std::atomic<bool> paused;
+static std::atomic<bool> paused, muted;
+
+/*
+ * This definition is found before ALSA's by an emulator library that plays
+ * through ALSA.  While muted it plays silence instead, at the same pace.
+ */
+extern "C" __attribute__((visibility("default")))
+long snd_pcm_writei(void *pcm, const void *buffer, unsigned long frames)
+{
+  static auto write = (long (*)(void *, const void *, unsigned long))
+    dlsym(RTLD_NEXT, "snd_pcm_writei");
+
+  if (muted)
+    {
+      static auto size = (int (*)(void **))
+        dlsym(RTLD_NEXT, "snd_pcm_hw_params_malloc");
+      static auto current = (int (*)(void *, void *))
+        dlsym(RTLD_NEXT, "snd_pcm_hw_params_current");
+      static auto format = (int (*)(const void *, int *))
+        dlsym(RTLD_NEXT, "snd_pcm_hw_params_get_format");
+      static auto bytes = (long (*)(void *, long))
+        dlsym(RTLD_NEXT, "snd_pcm_frames_to_bytes");
+      static auto silence = (int (*)(int, void *, unsigned))
+        dlsym(RTLD_NEXT, "snd_pcm_format_set_silence");
+      static auto channels = (int (*)(const void *, unsigned *))
+        dlsym(RTLD_NEXT, "snd_pcm_hw_params_get_channels");
+      static void *params;
+      static std::vector<char> quiet;
+      int f;
+      unsigned n;
+
+      if ((params || size(&params) == 0) && current(pcm, params) == 0
+          && format(params, &f) == 0 && channels(params, &n) == 0)
+        {
+          quiet.resize(bytes(pcm, frames));
+          silence(f, quiet.data(), frames * n);
+          return write(pcm, quiet.data(), frames);
+        }
+    }
+  return write(pcm, buffer, frames);
+}
 
 static void memoryRanges(void)
 {
@@ -224,6 +265,9 @@ int main(int argc, char **argv)
         case BluePausedMessage:
           paused = a != 0;
           emu->SetPaused(a);
+          break;
+        case BlueMutedMessage:
+          muted = a != 0;
           break;
         case BluePeekMessage:
           answer(a, b);

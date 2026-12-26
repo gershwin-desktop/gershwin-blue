@@ -282,6 +282,11 @@ void BlueEmuSetPaused(int paused)
   post(BluePausedMessage, paused);
 }
 
+void BlueEmuSetMuted(int muted)
+{
+  post(BlueMutedMessage, muted);
+}
+
 /* Asks the emulator for guest memory it cannot give Blue directly. */
 static bool ask(uint32_t address, char *out, uint32_t length)
 {

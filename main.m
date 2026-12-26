@@ -397,6 +397,12 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
 - (void) applicationWillTerminate: (NSNotification *)note
 {
   NSLog(@"Blue: quitting");
+  /* Else the guest is heard beeping as it is asked to shut down.  Nothing
+     can stop Blue from quitting any more at this point. */
+  if (blueEmu->SetMuted != NULL)
+    {
+      blueEmu->SetMuted(1);
+    }
   [download stop];
   [menuBar stop];
   [windows stop];

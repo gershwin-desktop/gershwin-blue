@@ -29,6 +29,7 @@ const BlueEmuAPI *BlueEmuGetAPI(void)
     BlueEmuSetClipboard,
     BlueEmuSetPaused,
     BlueEmuPeek,
+    BlueEmuSetMuted,
   };
 
   return &api;
