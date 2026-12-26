@@ -65,6 +65,9 @@ struct BlueShared
     uint64_t host;
   } range[BlueRangeMax];
 
+  int32_t apps;                         /* held by "lock" as well */
+  BlueEmuApp app[BlueEmuAppMax];
+
   std::atomic<uint32_t> guestClipSerial;
   uint32_t guestClipLength, hostClipLength;
   char guestClip[BlueClipMax], hostClip[BlueClipMax];
@@ -110,7 +113,9 @@ enum
   BluePausedMessage,        /* a: paused */
   BluePeekMessage,          /* a: address, b: length; answered by a byte,
                                1 when readable, and the bytes */
-  BlueMutedMessage          /* a: muted */
+  BlueMutedMessage,         /* a: muted */
+  BlueFrontAppMessage,      /* a, b: the program's number, high and low */
+  BlueQuitAppMessage        /* as above */
 };
 
 #endif

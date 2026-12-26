@@ -58,6 +58,8 @@ enum {
 };
 static uint32 scratch = 0;
 
+extern void BlueEmuAppsHook(const M68kRegisters *regs);		// apps_blue.cpp
+
 static int16 run(uint32 code, const M68kRegisters *regs, uint32 a2 = 0, uint32 a3 = 0)
 {
 	M68kRegisters r = *regs;
@@ -142,6 +144,33 @@ static void set_front(const M68kRegisters *regs, uint32 psn)
 	run(front, regs, psn);
 }
 
+/* For apps_blue.cpp. */
+void BlueEmuSetFront(const M68kRegisters *regs, uint32 psn)
+{
+	set_front(regs, psn);
+}
+
+/* The "quit" Apple event, to the program with the serial number at psn. */
+void BlueEmuSendQuit(const M68kRegisters *regs, uint32 psn, uint32 target,
+					 uint32 event, uint32 reply)
+{
+	if (scratch == 0)
+		return;
+	// AECreateDesc(typeProcessSerialNumber, psn, 8, &target)
+	const uint32 a[] = { FOURCC('p','s','n',' '), psn, 8, target };
+	if (apple_event(regs, 0x0825, "4444", a) != 0)
+		return;
+	// AECreateAppleEvent('aevt', 'quit', &target, kAutoGenerateReturnID, kAnyTransactionID, &event)
+	const uint32 b[] = { FOURCC('a','e','v','t'), FOURCC('q','u','i','t'), target, 0xffff, 0, event };
+	if (apple_event(regs, 0x0b14, "444244", b) == 0) {
+		// AESend(&event, &reply, kAENoReply, kAENormalPriority, kAEDefaultTimeout, NULL, NULL)
+		const uint32 c[] = { event, reply, 1, 0, 0xffffffff, 0, 0 };
+		apple_event(regs, 0x0d17, "4442444", c);
+		apple_event(regs, 0x0204, "4", &event);		// AEDisposeDesc
+	}
+	apple_event(regs, 0x0204, "4", &target);
+}
+
 static int16 open_path(const M68kRegisters *regs, const std::string &path)
 {
 	static const uint8 spec_template[] = {
@@ -214,6 +243,8 @@ void BlueEmuEventHook(const M68kRegisters *regs)
 	pthread_mutex_lock(&mutex);
 	const bool idle = wanted.empty();
 	pthread_mutex_unlock(&mutex);
+	if (ready)
+		BlueEmuAppsHook(regs);
 	if (idle && ready)
 		return;
 

@@ -61,6 +61,9 @@ If the system ROM or disk image are missing from
 third-party web archive. Neither is part of this repository.
 
 - Each window in the environment is a window of its own.
+- With SheepRazor, each program running in the environment has its icon in the
+  Dock. Clicking it brings the program forward, and **Quit** on it asks the
+  program to quit.
 - Your files are in the environment, on a volume called Gershwin, and are
   opened and saved where they are. It shows the home folder and the other
   places people keep things, not the system's folders, and never devices. The

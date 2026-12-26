@@ -60,7 +60,7 @@ audio=../dummy/audio_dummy.cpp
 [ -f audio_blue.cpp ] && audio=audio_blue.cpp
 clip=../dummy/clip_dummy.cpp
 [ -f clip_blue.cpp ] && clip=clip_blue.cpp
-sys="video_blue.cpp open_blue.cpp pause_blue.cpp BlueEmuAPI.cpp BlueDisk.cpp BlueDiskGeneric.cpp
+sys="video_blue.cpp open_blue.cpp apps_blue.cpp pause_blue.cpp BlueEmuAPI.cpp BlueDisk.cpp BlueDiskGeneric.cpp
      extfs_unix.cpp ../dummy/prefs_dummy.cpp
      serial_unix.cpp ether_unix.cpp Linux/scsi_linux.cpp
      ../dummy/prefs_editor_dummy.cpp $audio $clip"

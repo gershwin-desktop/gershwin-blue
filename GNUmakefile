@@ -20,7 +20,7 @@ APP_NAME = Blue
 Blue_OBJC_FILES = main.m BlueBackends.m BlueGuest.m BlueGuestMenus.m \
 	BlueNativeMenuBar.m BlueOverlayMenuBar.m BluePreferences.m \
 	BlueDownload.m BlueScreenView.m BlueStartup.m BlueWindows.m \
-	BlueKeyboard.m BlueClipboard.m BlueFiles.m \
+	BlueKeyboard.m BlueClipboard.m BlueFiles.m BlueStandIns.m \
 	BlueMedia.m BlueLibrary.m
 # The disks kept on this computer, and the reader that completes them.
 Blue_OBJC_FILES += BlueStorage.m
@@ -34,6 +34,11 @@ ADDITIONAL_OBJCFLAGS += -fobjc-arc -Wall -ICommon
 include $(GNUSTEP_MAKEFILES)/application.make
 
 # Only the backends asked for are left inside Blue.app.
+# What stands in the Dock for each program running in the guest.
+after-all::
+	$(MAKE) -C StandIn
+	cp StandIn/obj/BlueStandIn Blue.app/Resources/
+
 after-all::
 	rm -rf Blue.app/Resources/Backends
 	$(MKDIRS) Blue.app/Resources/Backends
@@ -43,4 +48,5 @@ after-all::
 	done
 
 after-clean::
+	$(MAKE) -C StandIn clean
 	for b in Backends/*/; do $(MAKE) -C $$b clean || exit 1; done

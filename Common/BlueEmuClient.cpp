@@ -287,6 +287,34 @@ void BlueEmuSetMuted(int muted)
   post(BlueMutedMessage, muted);
 }
 
+/* None with an emulator that cannot tell. */
+int BlueEmuApps(BlueEmuApp *out, int max)
+{
+  if (!memory || link_ < 0)
+    {
+      return 0;
+    }
+  BlueSharedLock(memory);
+  int n = memory->apps < max ? memory->apps : max;
+
+  if (n > 0)
+    {
+      memcpy(out, memory->app, n * sizeof(BlueEmuApp));
+    }
+  pthread_mutex_unlock(&memory->lock);
+  return n;
+}
+
+void BlueEmuFrontApp(uint64_t id)
+{
+  post(BlueFrontAppMessage, id >> 32, (uint32_t)id);
+}
+
+void BlueEmuQuitApp(uint64_t id)
+{
+  post(BlueQuitAppMessage, id >> 32, (uint32_t)id);
+}
+
 /* Asks the emulator for guest memory it cannot give Blue directly. */
 static bool ask(uint32_t address, char *out, uint32_t length)
 {

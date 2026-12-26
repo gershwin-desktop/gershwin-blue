@@ -7,6 +7,7 @@
 #import "BlueWindows.h"
 #import "BlueFiles.h"
 #import "BlueGuest.h"
+#import "BlueGuestMenus.h"
 #import "BlueKeyboard.h"
 #import "BlueBackends.h"
 
@@ -347,6 +348,8 @@ BLUE_FILES_DROP_METHODS
   uint32_t serial;
   Window active;                    /* as last seen */
   BOOL activeOurs;                  /* and whether it was one of these */
+  NSString *wanted;                 /* a program to raise, once in front */
+  NSTimeInterval asked, raised;
 }
 
 - (void) start
@@ -371,8 +374,11 @@ BLUE_FILES_DROP_METHODS
 - (void) activated: (NSNotification *)n
 {
   [self followActive];
-  /* The desktop has then raised that window itself. */
-  if ([self windowFor: ActiveWindow()] != nil)
+  /* Only one program's windows are wanted, or the desktop has raised the
+     window itself. */
+  if (wanted != nil
+      || [NSDate timeIntervalSinceReferenceDate] - raised < 1
+      || [self windowFor: ActiveWindow()] != nil)
     {
       return;
     }
@@ -413,10 +419,52 @@ BLUE_FILES_DROP_METHODS
   active = now;
   activeOurs = picked != nil;
   /* When one of ours has closed, which comes next is the Mac's choice. */
-  if (!closed && picked != nil && !picked->floating
+  if (!closed && wanted == nil && picked != nil && !picked->floating
       && !IsInFront(picked->address))
     {
       blueEmu->SelectWindow(picked->address, picked->layer);
+    }
+}
+
+- (void) raiseProgram: (NSString *)name
+{
+  wanted = [name copy];
+  asked = [NSDate timeIntervalSinceReferenceDate];
+}
+
+/* The front program's windows, which share its layer with the highlighted
+   one, above every other window.  A program may have none. */
+- (void) raiseFront
+{
+  BlueEmuWindow list[MAX_WINDOWS];
+  NSMutableArray *its = [NSMutableArray array];
+  uint32_t layer = 0;
+
+  blueEmu->Lock();
+  int n = blueEmu->Windows(list, MAX_WINDOWS);
+  blueEmu->Unlock();
+  for (int i = 0; i < n && layer == 0; i++)
+    {
+      if (list[i].hilited && !list[i].floating)
+        {
+          layer = list[i].layer;
+        }
+    }
+  for (int i = 0; i < n; i++)
+    {
+      if (layer != 0 && list[i].layer == layer)
+        {
+          [its addObject: @(list[i].address)];
+        }
+    }
+  raised = [NSDate timeIntervalSinceReferenceDate];
+  if ([its count] > 0)
+    {
+      [self restack: its raise: YES all: YES];
+    }
+  else
+    {
+      [NSApp activateIgnoringOtherApps: YES];
     }
 }
 
@@ -459,6 +507,18 @@ BLUE_FILES_DROP_METHODS
   BOOL added = NO;
 
   [self followActive];
+  if (wanted != nil)
+    {
+      NSTimeInterval waited = [NSDate timeIntervalSinceReferenceDate] - asked;
+
+      if (waited > 2
+          || (waited > 0.2
+              && [BlueGuestFrontName(BlueGuestReadMenus()) isEqual: wanted]))
+        {
+          [self raiseFront];
+          wanted = nil;
+        }
+    }
   if (blueEmu->Serial() == serial)
     {
       return;

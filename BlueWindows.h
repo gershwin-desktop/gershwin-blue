@@ -11,6 +11,9 @@
 @interface BlueWindows : NSObject
 - (void) start;
 - (void) stop;
+/* Brings the windows of a program in front of everything, once the Mac has
+   made it its front one. */
+- (void) raiseProgram: (NSString *)name;
 @end
 
 /* A press in a window makes the window manager raise the other undecorated

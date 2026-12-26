@@ -139,6 +139,17 @@ static void publish(void)
   pthread_mutex_unlock(&memory->lock);
 }
 
+static void publishApps(void)
+{
+  static BlueEmuApp list[BlueEmuAppMax];
+  int n = emu->Apps ? emu->Apps(list, BlueEmuAppMax) : 0;
+
+  BlueSharedLock(memory);
+  memory->apps = n;
+  memcpy(memory->app, list, n * sizeof(BlueEmuApp));
+  pthread_mutex_unlock(&memory->lock);
+}
+
 static void *watch(void *)
 {
   uint32_t shown = 0, copied = 0;
@@ -155,6 +166,10 @@ static void *watch(void *)
               memoryRanges();
             }
           publish();
+          if (serial % 15 == 0)
+            {
+              publishApps();
+            }
           memory->serial = serial;
         }
       uint32_t clip = emu->ClipboardSerial();
@@ -268,6 +283,19 @@ int main(int argc, char **argv)
           break;
         case BlueMutedMessage:
           muted = a != 0;
+          break;
+        case BlueFrontAppMessage:
+        case BlueQuitAppMessage:
+          {
+            uint64_t id = (uint64_t)(uint32_t)a << 32 | (uint32_t)b;
+            auto call = message.head.type == BlueFrontAppMessage
+              ? emu->FrontApp : emu->QuitApp;
+
+            if (call)
+              {
+                call(id);
+              }
+          }
           break;
         case BluePeekMessage:
           answer(a, b);

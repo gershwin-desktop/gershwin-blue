@@ -30,6 +30,9 @@ const BlueEmuAPI *BlueEmuGetAPI(void)
     BlueEmuSetPaused,
     BlueEmuPeek,
     BlueEmuSetMuted,
+    BlueEmuApps,
+    BlueEmuFrontApp,
+    BlueEmuQuitApp,
   };
 
   return &api;

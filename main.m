@@ -19,6 +19,7 @@
 #import "BlueScreenView.h"
 #import "BlueStartup.h"
 #import "BlueWindows.h"
+#import "BlueStandIns.h"
 
 #include <X11/Xlib.h>
 #include <signal.h>
@@ -65,6 +66,7 @@ static BOOL ShiftHeld(void)
   NSDate *bootStart;
   NSWindow *screenWindow;
   BlueWindows *windows;
+  BlueStandIns *standIns;
   BlueMedia *media;
   BlueLibrary *library;
   BOOL ready;
@@ -259,6 +261,8 @@ static BOOL ShiftHeld(void)
     {
       [self showMenuBar: [stored isEqualToString: BlueMenuBarMacOS]
                            ? BlueMenuBarMacOS : BlueMenuBarGershwin];
+      standIns = [[BlueStandIns alloc] initWithWindows: windows];
+      [standIns start];
     }
   [startup close];
 }
@@ -513,6 +517,7 @@ static BOOL ShiftHeld(void)
     }
   [download stop];
   [menuBar stop];
+  [standIns stop];
   [windows stop];
   if (started)
     {

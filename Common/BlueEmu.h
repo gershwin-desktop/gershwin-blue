@@ -33,6 +33,15 @@ typedef struct
   char title[256];       /* MacRoman */
 } BlueEmuWindow;
 
+/* A program running in the guest. */
+enum { BlueEmuAppMax = 32 };
+typedef struct
+{
+  uint64_t id;           /* its process serial number */
+  char name[32];         /* MacRoman */
+  uint32_t icon[32 * 32];  /* all transparent when there is none */
+} BlueEmuApp;
+
 /* Starts the emulator for a .sheepvm folder on a thread of its own, once.
    Returns 0 when the thread could not be started. */
 int BlueEmuStart(const char *vmdir);
@@ -79,6 +88,13 @@ int BlueEmuPeek(uint32_t address, void *out, uint32_t length);
    so an emulator's library does not define it and its table has NULL. */
 void BlueEmuSetMuted(int muted) __attribute__((weak));
 
+/* Optional: the programs running in the guest, leaving out the Finder and
+   those that only work in the background; bringing one to the front, and
+   asking one to quit.  Backends without them have NULL in the table. */
+int BlueEmuApps(BlueEmuApp *out, int max) __attribute__((weak));
+void BlueEmuFrontApp(uint64_t id) __attribute__((weak));
+void BlueEmuQuitApp(uint64_t id) __attribute__((weak));
+
 /* Optional: guest memory that lies in one piece in the emulator, "host" being
    where "address" is, so that Blue can read it without asking the emulator.
    Gives the number of ranges, asked once the first frame is out. */
@@ -112,6 +128,9 @@ typedef struct
   void (*SetPaused)(int paused);
   int (*Peek)(uint32_t address, void *out, uint32_t length);
   void (*SetMuted)(int muted);   /* may be NULL */
+  int (*Apps)(BlueEmuApp *out, int max);   /* these three too */
+  void (*FrontApp)(uint64_t id);
+  void (*QuitApp)(uint64_t id);
 } BlueEmuAPI;
 
 /* What an emulator library exports. */
