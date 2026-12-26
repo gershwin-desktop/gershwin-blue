@@ -160,6 +160,20 @@ enum { ReturnKey = 36, PowerKey = 127 };
   emu->Key(key, 0);
 }
 
+- (void) pressReturn
+{
+  [self tap: ReturnKey];
+}
+
+- (void) askToShutDown
+{
+  emu->SetPaused(0);
+  /* The power key brings up the shut down dialog, Return confirms it. */
+  [self tap: PowerKey];
+  [self performSelector: @selector(pressReturn) withObject: nil
+             afterDelay: 2.0];
+}
+
 - (void) shutDown
 {
   if (!emu->Running() || !up)
