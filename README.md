@@ -78,10 +78,13 @@ scratch copy, redo that one change there, and save it again with
 
 ## Known problems
 
-- With its own menu bar, the buttons in Preferences can fail to react while a
-  window of the environment is behind them.
 - Quitting does not shut the environment down cleanly while one of its
   programs shows a dialog, and the next start then checks the disk.
+- With the BasiliskII backend, its System 7.5 does not use the network until
+  set up: in the MacTCP control panel choose Ethernet, under More give the name
+  server `10.0.2.3` for the domain `.`, and restart it.
+- In Preferences, choose from a pop-up menu by holding the button down and
+  releasing it over the choice. A second click only closes the menu.
 - A program without a file name extension cannot yet be opened from Workspace
   with a double click.
 
