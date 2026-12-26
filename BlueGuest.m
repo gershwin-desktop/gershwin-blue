@@ -5,6 +5,7 @@
  */
 
 #import "BlueGuest.h"
+#import "BlueGuestMenus.h"
 #import "BlueBackends.h"
 
 #include <math.h>
@@ -46,6 +47,7 @@ void BlueGuestPress(int x, int y)
   /* The Mac has to see where the mouse is before the button goes down. */
   usleep(60000);
   blueEmu->MouseButton(1);
+  BlueGuestMenusStale();
 }
 
 NSPoint BlueGuestPointer(void)

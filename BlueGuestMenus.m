@@ -26,6 +26,19 @@
 #define CUR_AP_NAME 0x0910
 #define APPLICATION_MENU -16489
 #define CHECK_MARK 0x12
+/* Low memory: the mouse button (top bit set when up), the keys held, and the
+   menu bar's height, 0 while an application hides it. */
+#define MB_STATE 0x0172
+#define KEY_MAP 0x0174
+#define MBAR_HEIGHT 0x0baa
+/* A window record's kind, after its port, and that of dialogs and alerts. */
+#define WINDOW_KIND 108
+#define DIALOG_KIND 2
+/* Command, and a key that types nothing and no menu uses (F13). */
+#define MAC_COMMAND 0x37
+#define MAC_F13 0x69
+/* Longer than a double click, so that typing and clicking go on undisturbed. */
+#define REST 0.7
 /* That record: a header, whose first word is the offset of the deepest open
    menu's entry, then an entry per open menu: its rectangle first, its menu
    handle at 16. */
@@ -247,6 +260,73 @@ NSArray *BlueGuestReadMenus(void)
   menus = handle ? ReadMenuList(handle) : nil;
   /* Not a list that has since been freed. */
   return [BlueGuestFrontName(menus) isEqualToString: front] ? menus : nil;
+}
+
+static NSTimeInterval staleSince;
+
+void BlueGuestMenusStale(void)
+{
+  staleSince = [NSDate timeIntervalSinceReferenceDate];
+}
+
+/* Whether the user holds the button or a key in the Mac.  Caps Lock, held for
+   as long as it is on, does not count. */
+static BOOL InputHeld(void)
+{
+  NSData *d = BlueGuestPeek(KEY_MAP, 16);
+  const uint8_t *keys = [d bytes];
+
+  if ([d length] != 16 || (BlueGuestRead(MB_STATE, 1) & 0x80) == 0)
+    {
+      return YES;
+    }
+  for (int i = 0; i < 16; i++)
+    {
+      if ((i == 7 ? keys[i] & ~0x02 : keys[i]) != 0)
+        {
+          return YES;
+        }
+    }
+  return NO;
+}
+
+/* A dialog would put a Command key into its text field, or beep at it. */
+static BOOL DialogInFront(void)
+{
+  BlueEmuWindow list[16];
+  int count = blueEmu->Windows(list, 16);
+
+  for (int i = 0; i < count; i++)
+    {
+      if (!list[i].floating)
+        {
+          return BlueGuestRead(list[i].address + WINDOW_KIND, 2) == DIALOG_KIND;
+        }
+    }
+  return NO;
+}
+
+/*
+ * An application brings its menus up to date before it looks up a Command key,
+ * so one that matches no item does that and nothing else.
+ */
+void BlueGuestRefreshMenus(void)
+{
+  if (staleSince == 0
+      || [NSDate timeIntervalSinceReferenceDate] - staleSince < REST
+      || InputHeld() || DialogInFront())
+    {
+      return;
+    }
+  staleSince = 0;
+  if (BlueGuestRead(MBAR_HEIGHT, 2) == 0)
+    {
+      return;
+    }
+  blueEmu->Key(MAC_COMMAND, 1);
+  blueEmu->Key(MAC_F13, 1);
+  blueEmu->Key(MAC_F13, 0);
+  blueEmu->Key(MAC_COMMAND, 0);
 }
 
 /* The entry of the open menu at a depth (0: the one in the menu bar), once it

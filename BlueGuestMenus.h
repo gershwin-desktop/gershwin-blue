@@ -22,6 +22,14 @@ NSArray *BlueGuestReadMenus(void);
 NSString *BlueGuestFrontName(NSArray *menus);
 
 /*
+ * Applications enable and check their items only as a menu is about to be used,
+ * so what is read lags behind.  Say so after input or a change of application,
+ * and ask often for the refresh: it waits until the Mac is at rest.
+ */
+void BlueGuestMenusStale(void);
+void BlueGuestRefreshMenus(void);
+
+/*
  * Choose an item in Mac OS.  "left" is that of the menu in the menu bar;
  * "path" leads from there to the item: one @[menu id, item number from 1] for
  * that menu and one for each submenu on the way.

@@ -270,6 +270,8 @@
       [window makeKeyAndOrderFront: nil];
     }
 
+  BlueGuestRefreshMenus();
+
   NSArray *now = BlueGuestReadMenus();
   /* Disks come and go rarely: look once a second. */
   NSArray *disks = ticks++ % 10 == 0 ? BlueLibraryVolumeNames() : volumes;
@@ -278,11 +280,16 @@
     {
       return;
     }
+  /* Another application: its menus are as it last left them. */
+  NSString *name = BlueGuestFrontName(now);
+  if (name && ![name isEqualToString: BlueGuestFrontName(menus)])
+    {
+      BlueGuestMenusStale();
+    }
   menus = now;
   volumes = disks;
 
   NSMenu *main = [self mainMenu];
-  NSString *name = BlueGuestFrontName(menus);
   NSDictionary *quit = nil;
 
   if (name)

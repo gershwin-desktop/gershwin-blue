@@ -5,6 +5,7 @@
  */
 
 #import "BlueKeyboard.h"
+#import "BlueGuestMenus.h"
 #import "BlueBackends.h"
 
 #include <X11/XKBlib.h>
@@ -214,6 +215,7 @@ static void Hold(unsigned keycode, int code, BOOL down)
   if (others == 0)
     {
       blueEmu->Key(code, down);
+      BlueGuestMenusStale();
     }
 }
 
