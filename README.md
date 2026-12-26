@@ -146,29 +146,29 @@ not suspended.
 
 ## License
 
-GNU General Public License, version 2 or later, as SheepRazor's. See
-[LICENSE](LICENSE).
+Blue is under the BSD 2-Clause license ([LICENSE](LICENSE)). Each emulator
+keeps its own license, and so does the program it is built into.
 
-The SheepRazor backend builds SheepRazor into Blue. SheepRazor is a fork of
-SheepShaver by Christian Bauer, Marc Hellwig and others. Its copyright holders
-are listed in the `COPYRIGHT` file of the submodule, and each source file keeps
-its own notice.
+A backend's emulator runs as a process of its own,
+`<name>.backend/Resources/blue-emulator`. Blue talks to it through a socket and
+shared memory and links no emulator code; only the backend's small bundle,
+under Blue's license, is loaded into Blue. The emulator program is built from
+the emulator, the files in the backend's `Emulator/`, `Common/BlueEmuHost.cpp`
+and `Common/BlueDiskGeneric.cpp`, and is passed on under the emulator's
+license. Files that say GPL-2.0-or-later are under
+[LICENSE.GPL](LICENSE.GPL). Whoever passes on a built Blue has to meet the
+terms of the licenses of the emulators in it.
 
-The BasiliskII backend builds Basilisk II into Blue. Basilisk II is by
-Christian Bauer and others, as listed in its submodule.
+| Backend | License of its emulator program |
+| --- | --- |
+| SheepRazor | GPL 2 or later. A fork of SheepShaver by Christian Bauer, Marc Hellwig and others; its copyright holders are listed in the submodule's `COPYRIGHT` |
+| BasiliskII | GPL 2 or later, by Christian Bauer and others |
+| Previous | that of Previous, GPL 2 or later |
+| MiniVMac | GPL 2 only, by Paul C. Pratt and others, as is `Emulator/glue.c` |
+| DingusPPC | GPL 3 or later, by the DingusPPC Development Team, as are Blue's files in `Backends/DingusPPC/Emulator/` |
+| Executor2000 | MIT style, with cxmon under GPL 2 or later, see [its README](Backends/Executor2000/README.md) |
 
-The MiniVMac backend builds Mini vMac, by Paul C. Pratt and others, into Blue.
-Mini vMac is under version 2 of the GNU General Public License only, as is
-`Emulator/glue.c`, which follows it. A Blue built with this backend can
-therefore only be passed on under version 2.
-
-The DingusPPC backend builds DingusPPC into Blue. DingusPPC is by the
-DingusPPC Development Team and is under the GNU General Public License,
-version 3 or later, and so are Blue's files in `Backends/DingusPPC/Emulator/`.
-A Blue built with this backend can only be distributed under version 3 or
-later, so a Blue with both the DingusPPC and the MiniVMac backend cannot be
-passed on.
-
-The Executor2000 backend builds Executor 2000, which is under an MIT style
-license, with cxmon under version 2 or later of the GNU General Public
-License. See [Backends/Executor2000](Backends/Executor2000/README.md).
+BasiliskII, Previous, MiniVMac and DingusPPC are not yet moved to a process of
+their own: they are still linked into the bundle that Blue loads, so a Blue
+built with one of them can only be passed on under that emulator's license, and
+one with both DingusPPC and MiniVMac not at all.

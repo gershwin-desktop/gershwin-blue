@@ -361,6 +361,16 @@ void BlueEmuSelectWindow(uint32_t address, uint32_t layer)
 		seamless::RequestSelect(address, layer);
 }
 
+/* Low memory and RAM, as BlueEmuPeek allows. */
+int BlueEmuMemory(BlueEmuRange *out, int max)
+{
+	if (max < 2)
+		return 0;
+	out[0] = { 0, 0x3000, Mac2HostAddr(0) };
+	out[1] = { (uint32_t)RAMBase, (uint32_t)RAMSize, Mac2HostAddr(RAMBase) };
+	return 2;
+}
+
 int BlueEmuPeek(uint32_t address, void *out, uint32_t length)
 {
 	const uint64 end = (uint64)address + length;

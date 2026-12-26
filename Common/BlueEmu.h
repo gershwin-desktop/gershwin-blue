@@ -1,12 +1,14 @@
 /*
  * Copyright (c) 2026 Simon Peter
  *
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: BSD-2-Clause
  */
 
 /*
  * The whole interface between Blue and an emulator built as one of its
- * backends.  All calls are safe from the main thread.
+ * backends.  The emulator's library provides these calls; Blue makes them in a
+ * process of its own, which passes them on (BlueEmuClient.cpp and
+ * BlueEmuHost.cpp).  All calls are safe from the main thread.
  * Coordinates are guest global pixels; pixels are 0xAARRGGBB.
  */
 
@@ -71,6 +73,16 @@ void BlueEmuSetPaused(int paused);
 
 /* Copies guest memory; 0 when the range is not readable. */
 int BlueEmuPeek(uint32_t address, void *out, uint32_t length);
+
+/* Optional: guest memory that lies in one piece in the emulator, "host" being
+   where "address" is, so that Blue can read it without asking the emulator.
+   Gives the number of ranges, asked once the first frame is out. */
+typedef struct
+{
+  uint32_t address, length;
+  const void *host;
+} BlueEmuRange;
+int BlueEmuMemory(BlueEmuRange *out, int max) __attribute__((weak));
 
 /* The same calls as a table, which is how Blue reaches a backend: each one
    is a bundle of its own with an emulator of its own inside. */

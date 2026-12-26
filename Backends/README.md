@@ -9,8 +9,41 @@ untouched by it.
 `Backends/SheepRazor/` is the model: `GNUmakefile`, `build.sh` (fetches the
 submodule when it is missing and builds the emulator as a library), the
 emulator as a submodule, and `patches/` applied to a copy of it, so that the
-submodule stays easy to update. An emulator that cannot be linked into Blue,
-for its language or its license, needs more thought first.
+submodule stays easy to update.
+
+## The emulator's process
+
+The emulator is a library that provides the calls of `Common/BlueEmu.h`, and it
+runs in a process of its own, never inside Blue: a crash does not take Blue
+with it, and Blue's license is not the emulator's. `Common/emulator.make` does
+this. In the backend's `GNUmakefile`, before `bundle.make`:
+
+    EMULATOR_LIB = <library name, without "lib" and ".so">
+    include ../../Common/emulator.make
+
+and no `_BUNDLE_LIBS`, rpath or copying of the library of its own. The bundle
+then holds `Common/BlueEmuClient.cpp`, whose `BlueEmuGetAPI()` starts
+`Resources/blue-emulator` (`Common/BlueEmuHost.cpp` linked with the library),
+so the principal class needs no change. What this asks of the emulator:
+
+- Nothing but `BlueEmu.h` is called from the bundle. Settings go to it in files
+  in the folder given to `Start`, or in the environment.
+- `Running` is true as soon as `Start` has returned true. Once it is false the
+  process ends at once, so the guest's disks are written by then.
+- `Lock`, `Screen`, `Windows`, `WindowPixels` and `Serial` work from a thread
+  other than the one that calls the rest.
+- Blue reads the guest's memory with `Peek`, many small pieces at a time. When
+  memory lies in one piece in the emulator, export `BlueEmuMemory` too, and
+  Blue reads it directly; otherwise each read is a message there and back.
+  Reading directly uses `process_vm_readv`, which only Linux has; elsewhere
+  every read is a message.
+
+Check with `nm -DC <name>.backend/<name>` that no emulator code is in the
+bundle. Files that run in Blue (the principal class and what is linked with
+it) are BSD-2-Clause and hold no emulator code; files built into the emulator
+program may follow the emulator's license.
+
+Executor2000 has a process and a protocol of its own.
 
 ## The two interfaces
 
