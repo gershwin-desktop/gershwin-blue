@@ -406,15 +406,46 @@ BLUE_FILES_DROP_METHODS
 
 - (void) drawRect: (NSRect)rect
 {
+  BlueWindow *window = (BlueWindow *)[self window];
+  NSRect where = [self bounds];
+
   [[NSColor clearColor] set];
   NSRectFill(rect);
-  [_rep drawInRect: [self bounds]];
+  /* A frame the window manager keeps smaller than the content, above the
+     Dock say, shows its top left part rather than all of it squeezed. */
+  if (window->framed && _rep != nil)
+    {
+      where = NSMakeRect(0, NSHeight(where) - [_rep pixelsHigh],
+                         [_rep pixelsWide], [_rep pixelsHigh]);
+    }
+  [_rep drawInRect: where];
+}
+
+/*
+ * Where on the Mac screen the pointer is.  A framed window need not be where
+ * the Mac has it, as the window manager keeps it clear of the menu bar and the
+ * Dock, so there the place in the window is what counts.
+ */
+- (NSPoint) guestPointer
+{
+  BlueWindow *window = (BlueWindow *)[self window];
+
+  if (!window->framed)
+    {
+      return BlueGuestPointer();
+    }
+  NSPoint p = [self convertPoint: [window mouseLocationOutsideOfEventStream]
+                        fromView: nil];
+
+  return NSMakePoint(NSMinX(window->part) + floor(p.x / BlueScale()),
+                     NSMinY(window->part)
+                       + floor((NSHeight([self bounds]) - p.y) / BlueScale()));
 }
 
 - (void) mouseDown: (NSEvent *)event
 {
   BlueWindow *window = (BlueWindow *)[self window];
-  NSPoint p = BlueGuestPointer();
+  NSPoint p = [self guestPointer];
 
   [NSApp activateIgnoringOtherApps: YES];
   [window makeKeyAndOrderFront: nil];
@@ -441,7 +472,7 @@ BLUE_FILES_DROP_METHODS
 
 - (void) mouseDragged: (NSEvent *)event
 {
-  NSPoint p = BlueGuestPointer();
+  NSPoint p = [self guestPointer];
 
   blueEmu->MouseMove(p.x, p.y);
   /* The Mac drags an outline and moves the window on release; move ours
@@ -475,7 +506,7 @@ BLUE_FILES_DROP_METHODS
 
 - (void) mouseUp: (NSEvent *)event
 {
-  NSPoint p = BlueGuestPointer();
+  NSPoint p = [self guestPointer];
 
   blueEmu->MouseMove(p.x, p.y);
   blueEmu->MouseButton(0);
@@ -756,11 +787,17 @@ BLUE_FILES_DROP_METHODS
       /* A window with a close box is framed; dialogs, palettes and windows
          of other shapes keep the Mac's look. */
       NSRect part = NSMakeRect(list[i].x, list[i].y, w, h), content;
-      BOOL framed = native && !list[i].floating
+      /* Too narrow for a frame's buttons and a title: Calculator, say. */
+      BOOL framed = native && !list[i].floating && w >= 128
         && list[i].contentTop - list[i].y >= 12
         && BlueGuestRead(list[i].address + WRGoAway, 1) != 0
-        && ReadContent(list[i].address, &content)
-        && NSContainsRect(part, content);
+        && ReadContent(list[i].address, &content);
+      /* The pictures stop at the edges of the Mac screen. */
+      if (framed)
+        {
+          content = NSIntersectionRect(content, part);
+          framed = !NSIsEmptyRect(content);
+        }
       BOOL zoomable = framed
         && BlueGuestRead(list[i].address + WRZoom, 1) != 0;
 
@@ -930,23 +967,10 @@ BLUE_FILES_DROP_METHODS
     }
   else if (window->setAt)
     {
+      /* Where the window manager put it stands, even if that is not where
+         the Mac has it: asking the Mac to follow can go round for ever. */
       window->setAt = 0;
       window->seen = have;
-      /* The window manager put it elsewhere, clear of the menu bar say. */
-      if (!NSEqualPoints(have.origin, want.origin))
-        {
-          NSRect there = NSMakeRect(have.origin.x, have.origin.y,
-                                    want.size.width, want.size.height);
-
-          /* Not for one behind, where asking would bring it forward, over
-             the Mac's dialog say. */
-          [asks addObject: ^{
-            if (IsInFront(window->address))
-              {
-                Follow(window, want, there);
-              }
-          }];
-        }
     }
   else if (!NSEqualRects(have, window->seen))
     {

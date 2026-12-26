@@ -64,7 +64,7 @@ third-party web archive. Neither is part of this repository.
   With **Gershwin window frames** ticked in Preferences, those with a close
   box get Gershwin's frame in place of the environment's; its buttons and edges
   act on the window in the environment, which can still ask before closing.
-  Dialogs and palettes keep their own look.
+  Dialogs, palettes and very narrow windows keep their own look.
 - With SheepRazor, each program running in the environment has its icon in the
   Dock. Clicking it brings the program forward, and **Quit** on it asks the
   program to quit.
