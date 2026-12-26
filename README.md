@@ -28,6 +28,10 @@ build both, make that line `BACKENDS ?= SheepRazor BasiliskII`.
 | SheepRazor | PowerPC | [SheepRazor](https://github.com/ibraud/SheepRazor) |
 | BasiliskII | 68k | [Basilisk II](https://github.com/kanjitalk755/macemu) |
 
+SheepRazor starts 9.0.4, 9.0, 8.6, 8.5 or 7.5.3, chosen in Preferences and
+used from the next start. Each is downloaded when first chosen and has a disk
+of its own.
+
 With more than one built in, Preferences chooses between them, and the choice
 is used from the next start. One backend runs at a time, and each keeps its
 files in a folder of its own.

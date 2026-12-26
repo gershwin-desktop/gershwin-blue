@@ -11,10 +11,43 @@
 #include <string.h>
 
 /* Where Infinite Mac keeps them, pinned to what Blue was tried with. */
-static NSString * const RomURL = @"https://raw.githubusercontent.com/mihaip/"
-  @"infinite-mac/176bc6cf402a937a32606e3d37883fcfe68fde34/src/Data/New-World.rom";
-static NSString * const DiskURL = @"https://github.com/mihaip/infinite-mac/"
-  @"releases/download/mac-os-disk-images-2025-11-30/Mac.OS.9.0.4.HD.dsk.zip";
+static NSString * const Sources = @"https://raw.githubusercontent.com/mihaip/"
+  @"infinite-mac/176bc6cf402a937a32606e3d37883fcfe68fde34/";
+static NSString * const Disks = @"https://github.com/mihaip/infinite-mac/"
+  @"releases/download/mac-os-disk-images-2025-11-30/";
+
+/* A system that can be started: the ROM it runs on and its disk.  "file" is
+   the disk's name in the backend's folder; "member" is empty when the
+   download is the disk itself. */
+typedef struct
+{
+  NSString *name, *file, *path, *member, *sha256;
+  int size;
+  BOOL oldRom;
+} System;
+
+static const System Systems[] = {
+  { @"9.0.4", @"Mac OS.dsk", @"Mac.OS.9.0.4.HD.dsk.zip",
+    @"Mac OS 9.0.4 HD.dsk",
+    @"b9e141c1a9bf5794831c411c8dd2b9d27eedd4bfa3a6d2ece1cac5a803aff7e4",
+    74324313, NO },
+  { @"9.0", @"Mac OS 9.0.dsk", @"Mac.OS.9.0.HD.dsk.zip",
+    @"Mac OS 9.0 HD.dsk",
+    @"6fd433cd1d3e2268234d9b4377f0c12a4f9e7fe5fe9e1e5bb153882443d68a2e",
+    69700673, NO },
+  { @"8.6", @"Mac OS 8.6.dsk", @"Mac.OS.8.6.HD.dsk.zip",
+    @"Mac OS 8.6 HD.dsk",
+    @"2653032f568653bbdee0db030af66bb0ae31da697493b980bbfa1efc13b02763",
+    60231352, NO },
+  { @"8.5", @"Mac OS 8.5.dsk", @"Mac.OS.8.5.HD.dsk.zip",
+    @"Mac OS 8.5 HD.dsk",
+    @"74290963a1dcc8eba772b015a3082da9e82fb14348ed4b644b47be4599a016df",
+    56944553, YES },
+  { @"7.5.3", @"Mac OS 7.5.3.dsk",
+    @"Images/System%207.5.3%20%28PPC%29%20HD.dsk", @"",
+    @"42affb47210f5284f990d3ca83fc553241160ab32bb638130979051a824f793f",
+    104857600, YES },
+};
 
 /* Mac key codes. */
 enum { ReturnKey = 36, PowerKey = 127 };
@@ -27,6 +60,7 @@ enum { ReturnKey = 36, PowerKey = 127 };
   const BlueEmuAPI *emu;
   NSDate *finderSince;
   BOOL up;
+  System chosen;
 }
 
 - (instancetype) init
@@ -34,6 +68,7 @@ enum { ReturnKey = 36, PowerKey = 127 };
   if ((self = [super init]))
     {
       emu = BlueEmuGetAPI();
+      chosen = Systems[0];
     }
   return self;
 }
@@ -48,17 +83,59 @@ enum { ReturnKey = 36, PowerKey = 127 };
   return emu;
 }
 
+- (NSArray *) systems
+{
+  NSMutableArray *names = [NSMutableArray array];
+
+  for (unsigned i = 0; i < sizeof(Systems) / sizeof(Systems[0]); i++)
+    {
+      [names addObject: Systems[i].name];
+    }
+  return names;
+}
+
+- (void) useSystem: (NSString *)system
+{
+  for (unsigned i = 0; i < sizeof(Systems) / sizeof(Systems[0]); i++)
+    {
+      if ([Systems[i].name isEqualToString: system])
+        {
+          chosen = Systems[i];
+        }
+    }
+}
+
+- (NSString *) rom
+{
+  return chosen.oldRom ? @"Power Macintosh ROM" : @"Mac OS ROM";
+}
+
 - (NSArray *) downloads
 {
-  return @[
-    @{ @"file": @"Mac OS ROM", @"what": @"Mac OS ROM", @"url": RomURL,
-       @"sha256":
-         @"18da89e42c7cb68bffe0ec8e404ddd6b2527947d8d5fb6f694a49b2d4a89d2bd",
-       @"size": @1945746 },
-    @{ @"file": @"Mac OS.dsk", @"what": @"Mac OS disk", @"url": DiskURL,
-       @"sha256":
-         @"b9e141c1a9bf5794831c411c8dd2b9d27eedd4bfa3a6d2ece1cac5a803aff7e4",
-       @"size": @74324313, @"member": @"Mac OS 9.0.4 HD.dsk" } ];
+  NSDictionary *rom = chosen.oldRom
+    ? @{ @"file": [self rom], @"what": @"ROM",
+         @"url": [Sources stringByAppendingString:
+                            @"src/Data/Power-Macintosh-9500.rom"],
+         @"sha256":
+           @"fd13c05d678bbc7bbb527f7f418cd2dbada522af422a97452eee3bfc5010f032",
+         @"size": @4194304 }
+    : @{ @"file": [self rom], @"what": @"ROM",
+         @"url": [Sources stringByAppendingString: @"src/Data/New-World.rom"],
+         @"sha256":
+           @"18da89e42c7cb68bffe0ec8e404ddd6b2527947d8d5fb6f694a49b2d4a89d2bd",
+         @"size": @1945746 };
+  BOOL zipped = [chosen.member length] > 0;
+  NSMutableDictionary *disk = [NSMutableDictionary dictionaryWithDictionary:
+    @{ @"file": chosen.file, @"what": @"disk",
+       @"url": [(zipped ? Disks : Sources)
+                 stringByAppendingString: chosen.path],
+       @"sha256": chosen.sha256, @"size": @(chosen.size) }];
+
+  if (zipped)
+    {
+      disk[@"member"] = chosen.member;
+    }
+  return @[ rom, disk ];
 }
 
 - (BOOL) hasDrives
@@ -68,9 +145,11 @@ enum { ReturnKey = 36, PowerKey = 127 };
 
 - (NSString *) downloadQuestion
 {
-  return @"It needs a Mac OS ROM and a Mac OS 9 disk, which are not on "
-    @"this computer. Blue can download them from Infinite Mac "
-    @"(about 76 MB, 202 MB once unpacked).";
+  return [NSString stringWithFormat:
+    @"It needs a ROM and a disk with system %@, which are not on this "
+    @"computer. Blue can download them from Infinite Mac (about %d MB).",
+    chosen.name,
+    (chosen.size + (chosen.oldRom ? 4194304 : 1945746) + 500000) / 1000000];
 }
 
 - (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
@@ -83,8 +162,8 @@ enum { ReturnKey = 36, PowerKey = 127 };
   NSString *prefs = [NSString stringWithFormat:
     @"rom %@\ndisk %@\nextfs %@\nramsize 134217728\nscreen win/%d/%d\n"
     @"ether slirp\nnogui true\nnocdrom true\n",
-    [folder stringByAppendingPathComponent: @"Mac OS ROM"],
-    [folder stringByAppendingPathComponent: @"Mac OS.dsk"],
+    [folder stringByAppendingPathComponent: [self rom]],
+    [folder stringByAppendingPathComponent: chosen.file],
     shared, (int)screen.width, (int)screen.height];
   for (NSString *drive in drives)
     {
