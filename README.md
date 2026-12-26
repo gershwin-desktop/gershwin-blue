@@ -64,10 +64,11 @@ third-party web archive. Neither is part of this repository.
   places people keep things, not the system's folders, and never devices. The
   environment's desktop is `~/Desktop`; its Trash is its own. Programs in the
   environment can change or delete anything you can in those places. To share
-  one folder only: `defaults write Blue BlueSharedFolder /some/folder`. With
-  SheepRazor and BasiliskII; the other backends do not have this yet.
-  Opening a
-  file with Blue, or dropping it on one of its windows, opens it there.
+  one folder only: `defaults write Blue BlueSharedFolder /some/folder`. This
+  is so with SheepRazor and BasiliskII; other backends are never given all of
+  "/", and get `~/Shared` in its place.
+- Opening a file with Blue, or dropping it on one of its windows, opens it
+  there. What the environment cannot reach is copied to `~/Shared` first.
 - The text clipboard is shared, sound plays through ALSA, and the environment
   has network access.
 
@@ -162,9 +163,13 @@ scratch copy, redo that one change there, and save it again with
 
 It emulates the hardware of a G3 desktop computer and starts 9.2.2, 9.1 or 8.6,
 as chosen in Preferences. The guest's screen is one window with its own menus.
-Separate windows, menus in Gershwin's menu bar, the shared folder, drag and
-drop, opening files, the clipboard, networking, and disks and CDs from the
-library are not available with it. It uses a processor core all the time it is
+Separate windows, menus in Gershwin's menu bar, drag and drop, opening files,
+the clipboard, networking, and disks and CDs from the library are not
+available with it. It gets a copy of the shared folder as a disk of its own,
+made when it starts, and what changed there is copied back afterwards: neither
+side sees the other's changes in between. A host file changed meanwhile is
+kept, with the guest's beside it as "(from Mac)", and what the guest threw
+away goes to `~/.Trash`. It uses a processor core all the time it is
 not suspended.
 
 ## License

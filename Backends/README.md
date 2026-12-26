@@ -79,6 +79,11 @@ the guest, and `Common/BlueReach.h` what may be touched; use both, and only
 then answer `YES` to `-sharesRoot` to be given all of "/".  Without it the
 backend is given `~/Shared`.
 
+An emulator that cannot show a folder can give its guest a copy as a disk:
+`Common/BlueSharedVolume.h` makes an HFS volume of `shared` and brings the
+changes back once the guest has let go of it, as DingusPPC does.  It is a
+snapshot, so such a backend does not answer `-sharesRoot`.
+
 ## Disks and CDs
 
 `-startInFolder:shared:drives:screen:` is given the paths of removable drives.
