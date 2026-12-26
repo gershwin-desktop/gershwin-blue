@@ -277,7 +277,7 @@ static NSString *MainScript(NSString **base)
 @implementation BlueMedia
 {
   NSString *folder;
-  BOOL mfs;
+  BOOL mfs, refresh;
 }
 
 @synthesize infiniteHD;
@@ -476,11 +476,9 @@ static NSString *CacheName(NSDictionary *item)
 - (NSDictionary *) readCatalog
 {
   NSString *stored = [self path: @"catalog.plist"];
-  NSDate *written = [[[NSFileManager defaultManager]
-    attributesOfItemAtPath: stored error: NULL] fileModificationDate];
   NSArray *items = [NSArray arrayWithContentsOfFile: stored];
 
-  if (items && -[written timeIntervalSinceNow] < 86400)
+  if (items && !refresh)
     {
       return @{ @"items": items };
     }
@@ -520,6 +518,16 @@ static NSString *CacheName(NSDictionary *item)
     encoding: NSUTF8StringEncoding error: NULL];
 
   if ([self driveHolding: nil] != nil)
+    {
+      return nil;
+    }
+
+  /* What is here is used without asking the site, until a piece of it has
+     turned out to be gone from there. */
+  NSString *stale = [cache stringByAppendingString: @".stale"];
+
+  if (old != nil && [files fileExistsAtPath: sizeFile]
+      && ![files fileExistsAtPath: stale])
     {
       return nil;
     }
@@ -579,6 +587,7 @@ static NSString *CacheName(NSDictionary *item)
           [now writeToFile: manifest atomically: YES
                   encoding: NSUTF8StringEncoding error: NULL];
         }
+      [files removeItemAtPath: stale error: NULL];
       [[NSString stringWithFormat: @"%lld", (long long)[size doubleValue]]
         writeToFile: sizeFile atomically: YES
            encoding: NSUTF8StringEncoding error: NULL];
@@ -621,11 +630,18 @@ static NSString *CacheName(NSDictionary *item)
   return [self fillInfiniteHD: [self readInfiniteHD]];
 }
 
+- (void) reloadCatalog
+{
+  refresh = YES;
+}
+
 - (void) catalogThread: (void (^)(NSArray *, NSString *))done
 {
   @autoreleasepool
     {
       NSDictionary *result = [self readCatalog];
+
+      refresh = NO;
 
       [self performSelectorOnMainThread: @selector(catalogRead:)
         withObject: @[ [done copy], result ] waitUntilDone: NO];

@@ -27,8 +27,9 @@ extern NSString * const BlueInfiniteHDDefault;
 - (NSString *) caches;
 
 /* The CDs and floppies on offer, as dictionaries with "title" and
-   "category", from the copy on this computer if it is less than a day old.
-   Calls back on the main thread; nil and why when it could not. */
+   "category", from the copy on this computer if there is one.  Calls back on the main thread; nil and why when it could not. */
+/* Has the next -catalog: ask the site again. */
+- (void) reloadCatalog;
 - (void) catalog: (void (^)(NSArray *items, NSString *error))done;
 /* Puts one of those into an empty drive; nil, or why it could not. */
 - (NSString *) insert: (NSDictionary *)item;

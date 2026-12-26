@@ -132,7 +132,7 @@ enum { Absent = 0, Present = 1 };
 struct BlueDisk
 {
   bool chunks, pieces, writable;
-  std::string url;
+  std::string url, cache;
   long long size, chunkSize, sector, offset, length;
   std::vector<std::string> hashes;
   int data, map;
@@ -198,6 +198,17 @@ static bool Get(BlueDisk *d, const std::string &url, const char *range,
         }
       fprintf(stderr, "Blue: %s: %s (status %ld)\n", url.c_str(),
               curl_easy_strerror(result), status);
+      /* A piece that is gone does not come back.  For a chunked disk it means
+         the disk has been built anew: say so to whoever inserts it next. */
+      if (status == 404)
+        {
+          if (d->chunks)
+            {
+              close(open((d->cache + ".stale").c_str(), O_WRONLY | O_CREAT,
+                         0600));
+            }
+          return false;
+        }
       /* A server that is busy is given time. */
       if (status == 429 || status >= 500)
         {
@@ -383,6 +394,7 @@ BlueDisk *BlueDiskOpen(const char *description)
   d->pieces = keys["kind"] == "pieces";
   d->writable = keys["writable"] == "1";
   d->url = keys["url"];
+  d->cache = keys["cache"];
   d->size = atoll(keys["size"].c_str());
   d->chunkSize = atoll(keys["chunksize"].c_str());
   d->sector = atoll(keys["sector"].c_str());

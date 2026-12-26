@@ -20,6 +20,10 @@
 enum { BlueShareware = 1, BlueGarden = 2 };
 
 @interface BlueCollections : NSObject
+/* "folder" keeps the lists, so that the web is asked only once. */
+- (instancetype) initWithFolder: (NSString *)folder;
+/* Has the next list asked for come from the web again. */
+- (void) reload;
 /* The uploads of a collection.  Every "done" is called on the main thread,
    with nil and why when it could not. */
 - (void) list: (int)collection
@@ -40,6 +44,12 @@ enum { BlueShareware = 1, BlueGarden = 2 };
         shared: (NSString *)shared
           done: (void (^)(NSArray *disks, NSString *note,
                           NSString *error))done;
+
+/* The disks of a looked up item that are already here, so that nothing has to
+   be fetched; nil when they are not. */
+- (NSDictionary *) kept: (NSDictionary *)item
+                 caches: (NSString *)caches
+                 shared: (NSString *)shared;
 
 /* How far a whole download has come, and ending it. */
 - (long long) received;

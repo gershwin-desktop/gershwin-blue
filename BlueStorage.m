@@ -326,7 +326,7 @@ static NSString *Value(NSString *description, NSString *key)
     {
       return;
     }
-  for (NSString *suffix in @[ @"data", @"map", @"disk" ])
+  for (NSString *suffix in @[ @"data", @"map", @"disk", @"stale" ])
     {
       [[NSFileManager defaultManager] removeItemAtPath:
         [cache stringByAppendingPathExtension: suffix] error: NULL];

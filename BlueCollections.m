@@ -77,7 +77,45 @@ static NSString *Megabytes(long long bytes)
 {
   NSTask *task;
   NSString *writing;
-  volatile BOOL stopped;
+  volatile BOOL stopped, fresh;
+  NSString *folder;
+}
+
+- (instancetype) initWithFolder: (NSString *)where
+{
+  if ((self = [super init]))
+    {
+      folder = [where copy];
+      [[NSFileManager defaultManager] createDirectoryAtPath: folder
+        withIntermediateDirectories: YES attributes: nil error: NULL];
+    }
+  return self;
+}
+
+- (void) reload
+{
+  fresh = YES;
+}
+
+/* A list kept from before, unless it is to be fetched again. */
+- (NSArray *) kept: (NSString *)name
+{
+  return fresh ? nil : [NSArray arrayWithContentsOfFile:
+    [folder stringByAppendingPathComponent: name]];
+}
+
+/* The kept list even so: for when the web cannot be had. */
+- (NSArray *) keep: (NSArray *)list as: (NSString *)name
+{
+  NSString *path = [folder stringByAppendingPathComponent: name];
+
+  fresh = NO;
+  if ([list count])
+    {
+      [list writeToFile: path atomically: YES];
+      return list;
+    }
+  return [NSArray arrayWithContentsOfFile: path];
 }
 
 /* Runs "arguments" with its output in a new file at "out", ending it when
@@ -150,16 +188,37 @@ static NSString *Megabytes(long long bytes)
 /* The files of an upload; nil when it cannot be had without an account. */
 - (NSArray *) metadata: (NSString *)identifier
 {
+  NSString *name = [NSString stringWithFormat: @"files-%@.plist",
+                     SafeName(identifier)];
+  NSArray *kept = [self kept: name];
+
+  if (kept != nil)
+    {
+      return kept;
+    }
   NSDictionary *all = [self json: [NSString stringWithFormat:
     @"%@/metadata/%@", Archive, Escaped(identifier)]];
+  NSMutableArray *files = [NSMutableArray array];
 
-  if (![all isKindOfClass: [NSDictionary class]]
-      || [[[all objectForKey: @"metadata"]
-            objectForKey: @"access-restricted-item"] description].boolValue)
+  if ([all isKindOfClass: [NSDictionary class]]
+      && ![[[all objectForKey: @"metadata"]
+             objectForKey: @"access-restricted-item"] description].boolValue)
     {
-      return nil;
+      for (NSDictionary *file in [all objectForKey: @"files"])
+        {
+          NSMutableDictionary *entry = [NSMutableDictionary dictionary];
+
+          for (NSString *k in @[ @"name", @"size", @"md5", @"source" ])
+            {
+              if ([[file objectForKey: k] isKindOfClass: [NSString class]])
+                {
+                  [entry setObject: [file objectForKey: k] forKey: k];
+                }
+            }
+          [files addObject: entry];
+        }
     }
-  return [all objectForKey: @"files"];
+  return [self keep: files as: name];
 }
 
 static NSMutableDictionary *FileItem(NSString *identifier, NSDictionary *file)
@@ -213,6 +272,18 @@ static BOOL Offered(NSDictionary *file)
   done(result == [NSNull null] ? nil : result);
 }
 
+/* The library notes in an item which disk it became. */
+static NSMutableArray *Mutable(NSArray *list)
+{
+  NSMutableArray *items = [NSMutableArray array];
+
+  for (NSDictionary *item in list)
+    {
+      [items addObject: [NSMutableDictionary dictionaryWithDictionary: item]];
+    }
+  return items;
+}
+
 - (void) list: (int)collection
          done: (void (^)(NSArray *, NSString *))done
 {
@@ -221,7 +292,15 @@ static BOOL Offered(NSDictionary *file)
     : @"collection%3Acdbbsarchive%20AND%20(macintosh%20OR%20%22mac%20os%22"
       @"%20OR%20toast)";
 
+  NSString *name = [NSString stringWithFormat: @"list%d.plist", collection];
+
   [self perform: ^id {
+      NSArray *kept = [self kept: name];
+
+      if (kept != nil)
+        {
+          return Mutable(kept);
+        }
       NSDictionary *found = [self json: [NSString stringWithFormat:
         @"%@/services/search/v1/scrape?q=%@&fields=identifier,title,item_size"
         @"&count=1000", Archive, query]];
@@ -249,7 +328,8 @@ static BOOL Offered(NSDictionary *file)
       [items sortUsingDescriptors: @[ [NSSortDescriptor
         sortDescriptorWithKey: @"title" ascending: YES
                      selector: @selector(caseInsensitiveCompare:)] ]];
-      return [items count] ? items : nil;
+      NSArray *list = [self keep: items as: name];
+      return list ? Mutable(list) : nil;
     }
     done: ^(id items) {
       done(items, items ? nil : @"archive.org could not be reached.");
@@ -486,6 +566,69 @@ static NSDictionary *Local(NSString *image, NSString *title, NSString *name,
   return [self run: @[ @"md5sum", file ] into: out]
     && [[NSString stringWithContentsOfFile: out
           encoding: NSUTF8StringEncoding error: NULL] hasPrefix: md5];
+}
+
+/* A disk description's "key value" lines. */
+static NSMutableDictionary *Description(NSString *path)
+{
+  NSString *text = [NSString stringWithContentsOfFile: path
+    encoding: NSUTF8StringEncoding error: NULL];
+  NSMutableDictionary *keys = [NSMutableDictionary dictionary];
+
+  for (NSString *line in [text componentsSeparatedByString: @"\n"])
+    {
+      NSRange space = [line rangeOfString: @" "];
+
+      if (space.location != NSNotFound)
+        {
+          [keys setObject: [line substringFromIndex: NSMaxRange(space)]
+                   forKey: [line substringToIndex: space.location]];
+        }
+    }
+  return text ? keys : nil;
+}
+
+- (NSDictionary *) kept: (NSDictionary *)item
+                 caches: (NSString *)caches
+                 shared: (NSString *)shared
+{
+  NSFileManager *files = [NSFileManager defaultManager];
+  NSString *url = [item objectForKey: @"url"];
+  NSMutableArray *disks = [NSMutableArray array];
+
+  for (NSString *file in [files directoryContentsAtPath: caches])
+    {
+      NSString *path = [caches stringByAppendingPathComponent: file];
+      NSMutableDictionary *disk = [[file pathExtension]
+        isEqualToString: @"disk"] ? Description(path) : nil;
+
+      if ([[disk objectForKey: @"url"] isEqualToString: url]
+          && [files fileExistsAtPath: [[path stringByDeletingPathExtension]
+               stringByAppendingPathExtension: @"data"]])
+        {
+          /* BlueMedia's -insert: wants the cache's name, not its path. */
+          [disk setObject: [[file stringByDeletingPathExtension] copy]
+                   forKey: @"cache"];
+          [disk setObject: [item objectForKey: @"title"] forKey: @"title"];
+          [disks addObject: disk];
+        }
+    }
+  if ([disks count])
+    {
+      return @{ @"disks": disks, @"note": @"" };
+    }
+  NSString *name = SafeName([item objectForKey: @"file"]);
+  NSDictionary *there = [files attributesOfItemAtPath:
+    [shared stringByAppendingPathComponent: name] error: NULL];
+
+  if ([[item objectForKey: @"whole"] boolValue] && there != nil
+      && (long long)[there fileSize]
+           == [[item objectForKey: @"size"] longLongValue])
+    {
+      return @{ @"disks": @[], @"note": [NSString stringWithFormat:
+                  @"In the shared folder: %@", name] };
+    }
+  return nil;
 }
 
 - (void) disks: (NSMutableDictionary *)item

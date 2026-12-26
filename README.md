@@ -77,6 +77,9 @@ there that cannot be read in pieces is downloaded whole after asking; a disk
 image inside it is inserted, and anything else is left in the shared folder.
 None of it has been checked, for rights or otherwise.
 
+What has been downloaded is used without the network. The lists are kept once
+fetched, until **Reload** is pressed.
+
 Disks are not downloaded whole by themselves. What the environment reads is
 fetched as it goes and kept in a sparse file in `media/cache` in the backend's
 folder, to be used again the next time; Blue deletes none of it on its own.

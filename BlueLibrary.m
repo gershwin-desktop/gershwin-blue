@@ -99,7 +99,9 @@ static NSData *LibraryVolume(void)
     {
       media = m;
       names = [NSMutableDictionary dictionary];
-      collections = [[BlueCollections alloc] init];
+      collections = [[BlueCollections alloc] initWithFolder:
+        [[[media caches] stringByDeletingLastPathComponent]
+          stringByAppendingPathComponent: @"collections"]];
     }
   return self;
 }
@@ -114,13 +116,20 @@ static NSData *LibraryVolume(void)
   [window setLevel: NSFloatingWindowLevel];
   NSView *view = [window contentView];
 
-  source = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(20, 416, 480, 22)
+  source = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(20, 416, 370, 22)
                                       pullsDown: NO];
   [source addItemsWithTitles: @[ @"Infinite Mac",
     @"Shareware CDs on archive.org", @"Garden collections on archive.org" ]];
   [source setTarget: self];
   [source setAction: @selector(chosen:)];
   [view addSubview: source];
+
+  NSButton *reload = [[NSButton alloc]
+                       initWithFrame: NSMakeRect(400, 415, 100, 24)];
+  [reload setTitle: @"Reload"];
+  [reload setTarget: self];
+  [reload setAction: @selector(reload:)];
+  [view addSubview: reload];
 
   hd = [[NSButton alloc] initWithFrame: NSMakeRect(20, 384, 480, 24)];
   [hd setButtonType: NSSwitchButton];
@@ -206,6 +215,14 @@ static NSData *LibraryVolume(void)
 - (void) chosen: (id)sender
 {
   [self performSelector: @selector(source:) withObject: sender afterDelay: 0];
+}
+
+/* The lists are kept; this asks the web for them again. */
+- (void) reload: (id)sender
+{
+  [media reloadCatalog];
+  [collections reload];
+  [self source: nil];
 }
 
 /* Asks for the list of the chosen source. */
@@ -529,6 +546,15 @@ static void CommandKey(int code)
   if (error != nil || [media driveHolding: item] != nil)
     {
       [self idle: error ?: @"That disk is already in a drive."];
+      return;
+    }
+  NSDictionary *here = [collections kept: item caches: [media caches]
+                                  shared: BlueFilesSharedFolder()];
+
+  if (here != nil)
+    {
+      [self disks: [here objectForKey: @"disks"] of: item
+             note: [here objectForKey: @"note"] error: nil];
       return;
     }
   if ([[item objectForKey: @"whole"] boolValue]
