@@ -9,6 +9,47 @@
 #import "BlueLibrary.h"
 #import "BlueWindows.h"
 
+#include <X11/Xlib.h>
+#include <X11/extensions/shape.h>
+
+/* Menu shows the menus of the front window, so the application needs one
+   even when the Mac has none on screen.  It has nothing to show: a single
+   point, with nothing of it drawn. */
+@interface BlueMenuHolder : NSWindow
+@end
+
+@implementation BlueMenuHolder
+
+- (BOOL) canBecomeKeyWindow
+{
+  return YES;
+}
+
+- (BOOL) canBecomeMainWindow
+{
+  return YES;
+}
+
+- (NSRect) constrainFrameRect: (NSRect)frame toScreen: (NSScreen *)screen
+{
+  return frame;
+}
+
+@end
+
+/* An empty shape: not even the single point is drawn. */
+static void Vanish(NSWindow *w)
+{
+  Display *d = XOpenDisplay(NULL);
+
+  if (d)
+    {
+      XShapeCombineRectangles(d, (Window)(uintptr_t)[w windowRef],
+                              ShapeBounding, 0, 0, NULL, 0, ShapeSet, Unsorted);
+      XCloseDisplay(d);
+    }
+}
+
 @implementation BlueNativeMenuBar
 {
   NSArray *menus;
@@ -74,9 +115,8 @@
 
 - (void) start
 {
-  /* Menu shows the menus of the front window. */
-  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(60, 80, 320, 90)
-                                       styleMask: NSTitledWindowMask
+  window = [[BlueMenuHolder alloc] initWithContentRect: NSMakeRect(-10, -10, 1, 1)
+                                             styleMask: NSBorderlessWindowMask
                                          backing: NSBackingStoreBuffered
                                            defer: NO];
   [window setTitle: @"Blue"];
@@ -260,14 +300,22 @@
 
 - (void) nativeTick: (NSTimer *)tick
 {
-  /* A stand-in while the Mac has no window of its own on screen. */
   if (BlueWindowsCount() > 0)
     {
       [window orderOut: nil];
     }
   else if (![window isVisible])
     {
-      [window makeKeyAndOrderFront: nil];
+      /* Do not take the keyboard from another application. */
+      if ([NSApp isActive])
+        {
+          [window makeKeyAndOrderFront: nil];
+        }
+      else
+        {
+          [window orderFront: nil];
+        }
+      Vanish(window);
     }
 
   BlueGuestRefreshMenus();
