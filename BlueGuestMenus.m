@@ -321,6 +321,33 @@ static BOOL PointAt(uint32_t entry, uint32_t want, int *y)
 }
 
 /*
+ * Returns once the guest has put back what its menus covered, so that no
+ * picture of its windows is taken with a menu in it: it flashes the chosen
+ * item first.  The caller blocks the main thread, which holds the pictures.
+ */
+static void WaitForMenusToClose(void)
+{
+  uint32_t serial;
+
+  for (int tries = 0; tries < 80; tries++)
+    {
+      uint32_t save = Deref(BlueGuestRead(MENU_SAVE, 4));
+
+      if (save == 0 || BlueGuestRead(save, 2) == 0)
+        {
+          break;
+        }
+      usleep(25000);
+    }
+  /* And for frames drawn since. */
+  serial = blueEmu->Serial();
+  for (int tries = 0; tries < 20 && blueEmu->Serial() - serial < 3; tries++)
+    {
+      usleep(25000);
+    }
+}
+
+/*
  * Choose an item as a person would: press on the title, move down the menu
  * until the standard menu definition reports the wanted item in MenuDisable,
  * go on into its submenu if the path does, release.
@@ -347,5 +374,6 @@ BOOL BlueGuestChooseItem(int left, NSArray *path)
       usleep(100000);
     }
   blueEmu->MouseButton(0);
+  WaitForMenusToClose();
   return ok;
 }
