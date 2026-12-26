@@ -82,6 +82,8 @@ bool BlueGuestRead(uint32_t address, void *out, uint32_t length)
   return true;
 }
 
+/* No BlueEmuMemory: with 24 bit addressing the guest's handles carry flags in
+   the top byte, which only a read through here takes off. */
 int BlueEmuPeek(uint32_t address, void *out, uint32_t length)
 {
   bool ok = false;
