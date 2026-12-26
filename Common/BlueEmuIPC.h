@@ -71,6 +71,8 @@ struct BlueShared
   std::atomic<uint32_t> guestClipSerial;
   uint32_t guestClipLength, hostClipLength;
   char guestClip[BlueClipMax], hostClip[BlueClipMax];
+
+  BlueEmuCursor cursor;                 /* held by "lock" */
 };
 
 static inline uint32_t *BlueScreenPixels(BlueShared *shared)

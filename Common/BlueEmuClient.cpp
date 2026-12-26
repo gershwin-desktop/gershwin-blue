@@ -315,6 +315,18 @@ void BlueEmuQuitApp(uint64_t id)
   post(BlueQuitAppMessage, id >> 32, (uint32_t)id);
 }
 
+int BlueEmuCursorImage(BlueEmuCursor *out)
+{
+  if (!memory || link_ < 0 || memory->cursor.serial == 0)
+    {
+      return 0;
+    }
+  BlueSharedLock(memory);
+  *out = memory->cursor;
+  pthread_mutex_unlock(&memory->lock);
+  return 1;
+}
+
 /* Asks the emulator for guest memory it cannot give Blue directly. */
 static bool ask(uint32_t address, char *out, uint32_t length)
 {

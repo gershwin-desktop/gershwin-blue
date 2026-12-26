@@ -150,6 +150,19 @@ static void publishApps(void)
   pthread_mutex_unlock(&memory->lock);
 }
 
+static void publishCursor(void)
+{
+  static BlueEmuCursor now;
+
+  if (emu->CursorImage && emu->CursorImage(&now)
+      && now.serial != memory->cursor.serial)
+    {
+      BlueSharedLock(memory);
+      memory->cursor = now;
+      pthread_mutex_unlock(&memory->lock);
+    }
+}
+
 static void *watch(void *)
 {
   uint32_t shown = 0, copied = 0;
@@ -166,6 +179,7 @@ static void *watch(void *)
               memoryRanges();
             }
           publish();
+          publishCursor();
           if (serial % 15 == 0)
             {
               publishApps();

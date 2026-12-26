@@ -33,6 +33,7 @@ const BlueEmuAPI *BlueEmuGetAPI(void)
     BlueEmuApps,
     BlueEmuFrontApp,
     BlueEmuQuitApp,
+    BlueEmuCursorImage,
   };
 
   return &api;
