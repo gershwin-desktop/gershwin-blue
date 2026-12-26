@@ -12,8 +12,25 @@ The emulator runs as a process of its own (in the bundle's Resources), not
 inside Blue; `Emulator/blue_shm.h` says why and how the two talk.
 
 The guest is one screen in a window, with its own menus.  It sees two volumes:
-the shared folder and "Blue System", which holds its System Folder.  Start
+the shared one and "Blue System", which holds its System Folder.  Start
 programs by opening them in its file browser.
+
+## Shared files
+
+The guest works on your own files, in place.  The shared volume is kept as by
+Blue's other backends (see "Shared files" in `../README.md`): all of "/"
+appears as "Gershwin" with the system's folders hidden, resource forks are in
+`.rsrc` folders, Finder information is in the `user.com.apple.FinderInfo`
+attribute (or `.finf` folders), and names are those of `BlueMacName.h`.  Dot
+files are hidden and never removed: a folder that only looks empty is not
+deleted.  `Emulator/share/` (GPL 2 or later) does this inside Executor's File
+Manager.  There is no desktop or Trash to see, as Executor has none of its own;
+programs that ask for those folders get your own `Desktop`, and a Trash and a
+temporary folder under `~/Library/ApplicationSupport/Blue/Volume`.
+
+A previous build saved resource forks in `~/Shared` as `%name` files.  Those
+are now ordinary files, so such a document or program lacks its resource fork
+until `%name` is converted.
 
 Text copied on the host pastes into the guest.  Text copied in the guest
 reaches the host after Command-C or Command-X, not after a menu's Copy when the
@@ -42,8 +59,9 @@ If a patch no longer applies, the build names it.
 ## License
 
 The files that run inside Blue (the bundle's class and `Emulator/client.*`
-and `blue_shm.h`) are BSD-2-Clause; the front end in `Emulator/front/`, which
-is built into the emulator, is GPL 2 or later.
+and `blue_shm.h`) are BSD-2-Clause; the front end in `Emulator/front/` and
+the file sharing in `Emulator/share/`, which are built into the emulator, are
+GPL 2 or later.
 
 Executor is under an MIT style license (see its `COPYING`); the debugger built
 into it, cxmon, is GPL 2 or later, so the program as built is too.

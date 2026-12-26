@@ -61,6 +61,12 @@
   return NO;
 }
 
+/* The File Manager patched in keeps to Common/BlueReach.h. */
+- (BOOL) sharesRoot
+{
+  return YES;
+}
+
 - (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
                       drives: (NSArray *)drives screen: (NSSize)screen
 {

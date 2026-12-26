@@ -29,7 +29,9 @@ if [ ! -f "$top/executor/syn68k/CMakeLists.txt" ] ||
 fi
 
 stamp=$(cd "$top" && { git -C executor rev-parse HEAD 2>/dev/null || true
-                       cat build.sh patches/*.patch Emulator/*.h Emulator/front/*; } | sha256sum)
+                       cat build.sh patches/*.patch Emulator/*.h Emulator/front/* \
+                           Emulator/share/* ../../Common/BlueReach.h \
+                           ../../Common/BlueMacName.h; } | sha256sum)
 if [ -x "$program" ] && [ "$(cat "$out/stamp" 2>/dev/null)" = "$stamp" ]; then
     say "up to date"
     exit 0
@@ -48,6 +50,9 @@ done
 front=$out/tree/src/config/front-ends/blue
 mkdir -p "$front"
 cp "$top"/Emulator/front/* "$top"/Emulator/blue_shm.h "$front/"
+# Blue's file sharing is part of Executor's File Manager.
+cp "$top"/Emulator/share/* "$top/../../Common/BlueReach.h" \
+    "$top/../../Common/BlueMacName.h" "$out/tree/src/file/localvolume/"
 
 say "configuring"
 run cmake -S "$out/tree" -B "$out/build" -DCMAKE_BUILD_TYPE=Release \

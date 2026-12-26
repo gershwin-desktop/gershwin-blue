@@ -78,11 +78,12 @@ int BlueEmuStart(const char *vmdir)
     memory->maxWidth = screenWidth;
     memory->maxHeight = screenHeight;
 
-    /* Executor keeps its System Folder under HOME. */
+    /* Executor keeps its files under HOME, which stays the user's own for the
+       sharing; they are pointed to their places under "vmdir" instead. */
     std::vector<std::string> env;
     for(char **e = environ; *e; e++)
     {
-        static const char *const ours[] = { "HOME=", "Configuration=", "SystemFolder=",
+        static const char *const ours[] = { "BLUE_SHARED=", "BLUE_SYSTEM=", "Configuration=", "SystemFolder=",
             "ExecutorDirectoryMap=", "MacVolumes=", "OffsetFile=", "PrintersIni=",
             "PrintDef=", "EXECUTOR_DBG_INIT=" };
         bool drop = false;
@@ -91,7 +92,19 @@ int BlueEmuStart(const char *vmdir)
         if(!drop)
             env.push_back(*e);
     }
-    env.push_back(std::string("HOME=") + vmdir);
+    static const char *const places[][2] = {
+        { "Configuration", "Configuration" },
+        { "SystemFolder", "System Folder" },
+        { "ExecutorDirectoryMap", "cnidmap1" },
+        { "MacVolumes", "images" },
+        { "OffsetFile", "offset_file" },
+        { "PrintersIni", "printers.ini" },
+        { "PrintDef", "printdef.ini" },
+    };
+    for(const auto &place : places)
+        env.push_back(std::string(place[0]) + "=" + vmdir + "/.executor/"
+                      + place[1]);
+    env.push_back(std::string("BLUE_SYSTEM=") + vmdir);
     env.push_back("BLUE_SHARED=" + shared);
     /* Go on where Executor's debugger would stop for a command. */
     env.push_back("EXECUTOR_DBG_INIT=on * \"x\"");
