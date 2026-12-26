@@ -40,6 +40,9 @@
 @optional
 /* Its systems can read the file system of 400K floppies. */
 - (BOOL) readsMFS;
+/* The software library disk its systems need, when it is not "Infinite HD":
+   "Infinite HD6" for System 6 and older.  Asked after -useSystem:. */
+- (NSString *) infiniteHD;
 /* Its guests are shown as one screen in a window, for systems whose windows
    and menus Blue cannot read.  -booted then only has to say when the screen
    is worth showing. */

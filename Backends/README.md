@@ -40,7 +40,8 @@ the Basilisk II disk code this is `Common/BlueDiskGeneric.cpp` and a small
 patch. Link `-lcurl`.
 
 Answer `YES` to `-hasDrives` once that works; without it Blue does not offer
-the library. The catalog lists only disks for the classic guests.
+the library. The catalog lists only disks for the classic guests. A backend
+whose systems are too old for Infinite HD names another in `-infiniteHD`.
 
 ## System versions
 

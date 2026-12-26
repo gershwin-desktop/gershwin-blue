@@ -292,6 +292,10 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   media = [[BlueMedia alloc] initWithFolder: [self folder]
     readsMFS: [backend respondsToSelector: @selector(readsMFS)]
                 && [backend readsMFS]];
+  if ([backend respondsToSelector: @selector(infiniteHD)])
+    {
+      media.infiniteHD = [backend infiniteHD];
+    }
   if ([self hasDrives]
       && [[NSUserDefaults standardUserDefaults] boolForKey: BlueInfiniteHDDefault])
     {

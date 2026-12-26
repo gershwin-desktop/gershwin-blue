@@ -58,7 +58,7 @@ disks from a third-party web archive into the environment while it runs:
 
 - *Infinite HD*, a disk full of software, at every start once ticked.
 - CDs and floppies from the archive's catalog. A disk's window opens when it
-  has been mounted; drag its icon to the Trash to take it out.
+  has been mounted; **Eject** takes it out, as unticking does Infinite HD.
 
 Nothing is downloaded whole. What the environment reads is fetched as it goes
 and kept in `media/cache` in the backend's folder. Changes to Infinite HD are
