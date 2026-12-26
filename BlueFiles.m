@@ -13,6 +13,7 @@
 
 #import "BlueFiles.h"
 #import "BlueBackends.h"
+#import "BlueText.h"
 #include "Common/BlueMacName.h"
 #include "Common/BlueReach.h"
 
@@ -479,6 +480,11 @@ BOOL BlueFilesOpen(NSString *hostPath)
     {
       NSLog(@"Blue: %@ is not a MacBinary file", path);
       return NO;
+    }
+  path = BlueTextForGuest(path);
+  if (path == nil)
+    {
+      return YES;                           /* The user decided otherwise */
     }
   NSData *mac = MacPath(path, shared);
   if (mac == nil)

@@ -28,6 +28,8 @@ Blue_LANGUAGES = English
 Blue_LOCALIZED_RESOURCE_FILES = Localizable.strings
 # The disks kept on this computer, and the reader that completes them.
 Blue_OBJC_FILES += BlueStorage.m
+# Host text, as the guest reads it.
+Blue_OBJC_FILES += BlueText.m
 Blue_CC_FILES += Common/BlueDisk.cpp
 # The library's collections on archive.org.
 Blue_OBJC_FILES += BlueCollections.m

@@ -87,6 +87,11 @@ off.
   backends are never given all of "/", and get `~/Shared` in its place.
 - Opening a file with Blue, or dropping it on one of its windows, opens it
   there. What the environment cannot reach is copied to `~/Shared` first.
+- A UTF-8 text file (.txt, .md, .csv and the like) opened with Blue is shown
+  with its umlauts and line ends; what is saved there goes back to the file as
+  UTF-8. A file with characters that programs there lack is offered to
+  TextEdit instead. This does not happen for a file opened from the
+  environment's own Open dialog.
 - The text clipboard is shared, sound plays through ALSA, and the environment
   has network access.
 
