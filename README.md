@@ -1,7 +1,7 @@
 # Blue
 
-The Blue Environment for Gershwin: programs for an earlier PowerPC desktop
-system beside native ones. It is an early prototype.
+The Blue Environment for Gershwin: programs for earlier PowerPC and 68k
+desktop systems beside native ones. It is an early prototype.
 
 ## Building
 
@@ -19,11 +19,13 @@ a C++ compiler.
 What runs the environment is a backend: a bundle of its own inside
 `Blue.app/Resources/Backends`. Which ones are built is set by the `BACKENDS`
 line in `GNUmakefile`, and only SheepRazor is by default. Each name is a
-directory in `Backends/`, with a `GNUmakefile` that builds `<name>.backend`.
+directory in `Backends/`, with a `GNUmakefile` that builds `<name>.backend`. To
+build both, make that line `BACKENDS ?= SheepRazor BasiliskII`.
 
 | Backend | Guests | Emulator |
 | --- | --- | --- |
 | SheepRazor | PowerPC | [SheepRazor](https://github.com/ibraud/SheepRazor) |
+| BasiliskII | 68k | [Basilisk II](https://github.com/kanjitalk755/macemu) |
 
 With more than one built in, Preferences chooses between them, and the choice
 is used from the next start. One backend runs at a time, and each keeps its
@@ -50,14 +52,20 @@ laid over the desktop (the default), or in Gershwin's. With its own menu bar,
 a secondary click on that bar shows Preferences. Preferences can also suspend
 the environment.
 
-## Updating SheepRazor
+## Updating the emulators
 
-The submodule is never edited. `Backends/SheepRazor/build.sh` copies it,
-applies the patches in `Backends/SheepRazor/patches/`, and adds Blue's own
-drivers from `Backends/SheepRazor/Emulator/`.
+The submodules are never edited. Each backend's `build.sh` copies its
+submodule, applies the patches in that backend's `patches/`, and adds Blue's own
+drivers from its `Emulator/`. For SheepRazor:
 
     git -C Backends/SheepRazor/SheepRazor fetch
     git -C Backends/SheepRazor/SheepRazor checkout <new version>
+    make
+
+and for Basilisk II, with it in the `BACKENDS` line:
+
+    git -C Backends/BasiliskII/macemu fetch
+    git -C Backends/BasiliskII/macemu checkout <new version>
     make
 
 If a patch no longer applies, the build names it. Apply the older patches to a
@@ -82,3 +90,6 @@ The SheepRazor backend builds SheepRazor into Blue. SheepRazor is a fork of
 SheepShaver by Christian Bauer, Marc Hellwig and others. Its copyright holders
 are listed in the `COPYRIGHT` file of the submodule, and each source file keeps
 its own notice.
+
+The BasiliskII backend builds Basilisk II into Blue. Basilisk II is by
+Christian Bauer and others, as listed in its submodule.
