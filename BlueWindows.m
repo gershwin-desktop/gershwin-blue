@@ -11,6 +11,7 @@
 #import "BlueKeyboard.h"
 #import "BluePointer.h"
 #import "BlueScroll.h"
+#import "BlueIdentity.h"
 #import "BlueBackends.h"
 
 #include <X11/Xatom.h>
@@ -913,6 +914,7 @@ BLUE_FILES_DROP_METHODS
         }
       window->floating = list[i].floating;
       window->hilited = list[i].hilited;
+      BlueIdentityWindow(window, list[i].address, list[i].layer);
       window->reported = frame;
       [window setTitle: [NSString stringWithCString: list[i].title
                                encoding: NSMacOSRomanStringEncoding] ?: @""];

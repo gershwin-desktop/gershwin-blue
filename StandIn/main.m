@@ -7,23 +7,30 @@
 /*
  * Stands in the Dock for one program running in the guest.  Blue makes a
  * bundle for it around a copy of this tool (BlueStandIns.m), with that
- * program's name and icon, and runs it with pipes: "quit" is written to Blue
- * when the Dock asks for that, and the end of the input says that the program
- * or Blue is gone.  It has no windows.
+ * program's name, icon and place in the guest.  Blue runs it with pipes;
+ * kept in the Dock and started from there, it reaches Blue over a socket,
+ * starting Blue if need be, and asks for its program.  Either way "quit" is
+ * written to Blue when the Dock asks for that, and the end of the input says
+ * that the program or Blue is gone.  It has no windows.
  */
 
 #import <AppKit/AppKit.h>
 
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
 static BOOL over;
+static NSFileHandle *input, *output;
 
 static void Tell(NSString *what)
 {
   NSData *line = [[what stringByAppendingString: @"\n"]
-                   dataUsingEncoding: NSASCIIStringEncoding];
+                   dataUsingEncoding: NSUTF8StringEncoding];
 
   @try
     {
-      [[NSFileHandle fileHandleWithStandardOutput] writeData: line];
+      [output writeData: line];
     }
   @catch (NSException *e)
     {
@@ -31,18 +38,91 @@ static void Tell(NSString *what)
     }
 }
 
+/* A connection to the Blue that runs, or -1. */
+static int Connect(void)
+{
+  struct sockaddr_un address = { .sun_family = AF_UNIX };
+  const char *path = [[[[NSSearchPathForDirectoriesInDomains(
+      NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject]
+    stringByAppendingPathComponent: @"Blue"]
+    stringByAppendingPathComponent: @"StandIns.sock"] fileSystemRepresentation];
+  int fd;
+
+  if (strlen(path) >= sizeof(address.sun_path))
+    {
+      return -1;
+    }
+  strcpy(address.sun_path, path);
+  fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (fd >= 0 && connect(fd, (struct sockaddr *)&address, sizeof(address)) != 0)
+    {
+      close(fd);
+      fd = -1;
+    }
+  return fd;
+}
+
+static void StartBlue(void)
+{
+  NSString *blue = [[NSBundle mainBundle]
+                     objectForInfoDictionaryKey: @"BlueApplication"];
+
+  if (![[NSFileManager defaultManager] fileExistsAtPath: blue])
+    {
+      blue = @"Blue";
+    }
+  [[NSWorkspace sharedWorkspace] launchApplication: blue];
+}
+
 @interface StandIn : NSObject <NSApplicationDelegate>
 @end
 
 @implementation StandIn
-- (void) applicationDidFinishLaunching: (NSNotification *)note
+- (void) listen
 {
-  NSFileHandle *input = [NSFileHandle fileHandleWithStandardInput];
-
   [[NSNotificationCenter defaultCenter] addObserver: self
     selector: @selector(heard:)
         name: NSFileHandleReadCompletionNotification object: input];
   [input readInBackgroundAndNotify];
+}
+
+/* Blue takes connections once the guest has started, which takes a while
+   when Blue had to be started first. */
+- (void) reach: (NSTimer *)timer
+{
+  static int tries;
+  int fd = Connect();
+
+  if (fd < 0)
+    {
+      if (tries == 0)
+        {
+          StartBlue();
+        }
+      if (++tries > 600)
+        {
+          over = YES;
+          [NSApp terminate: nil];
+        }
+      return;
+    }
+  [timer invalidate];
+  input = output = [[NSFileHandle alloc] initWithFileDescriptor: fd
+                                         closeOnDealloc: YES];
+  Tell([NSString stringWithFormat: @"%d\n%@", getpid(),
+         [[NSBundle mainBundle] objectForInfoDictionaryKey: @"BlueGuestPath"]]);
+  [self listen];
+}
+
+- (void) applicationDidFinishLaunching: (NSNotification *)note
+{
+  if (input != nil)
+    {
+      [self listen];
+      return;
+    }
+  [NSTimer scheduledTimerWithTimeInterval: 0.5 target: self
+    selector: @selector(reach:) userInfo: nil repeats: YES];
 }
 
 - (void) heard: (NSNotification *)note
@@ -59,7 +139,7 @@ static void Tell(NSString *what)
 
 - (NSApplicationTerminateReply) applicationShouldTerminate: (NSApplication *)app
 {
-  if (!over)
+  if (!over && output != nil)
     {
       Tell(@"quit");
     }
@@ -71,11 +151,17 @@ int main(int argc, const char **argv)
 {
   @autoreleasepool
     {
-      /* Kept in the Dock and clicked without Blue: there is nothing to
-         stand for, so Blue is what to start. */
-      if (getenv("BLUE_STAND_IN") == NULL)
+      if (getenv("BLUE_STAND_IN") != NULL)
         {
-          [[NSWorkspace sharedWorkspace] launchApplication: @"Blue"];
+          input = [NSFileHandle fileHandleWithStandardInput];
+          output = [NSFileHandle fileHandleWithStandardOutput];
+        }
+      /* A bundle that does not say which program it stands for: Blue is
+         what to start. */
+      else if ([[NSBundle mainBundle]
+                 objectForInfoDictionaryKey: @"BlueGuestPath"] == nil)
+        {
+          StartBlue();
           return 0;
         }
       NSApplication *app = [NSApplication sharedApplication];

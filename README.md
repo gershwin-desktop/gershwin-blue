@@ -75,7 +75,9 @@ off.
   Dialogs, palettes and very narrow windows keep their own look.
 - With SheepRazor, each program running in the environment has its icon in the
   Dock. Clicking it brings the program forward, and **Quit** on it asks the
-  program to quit.
+  program to quit. Its windows show the same icon in Alt-Tab. Keep it in the
+  Dock and clicking it later opens the program, starting Blue first if need
+  be.
 - Your files are in the environment, on a volume called Gershwin, and are
   opened and saved where they are. It shows the home folder and the other
   places people keep things, not the system's folders, and never devices. The

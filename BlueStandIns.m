@@ -7,35 +7,53 @@
 /*
  * The Dock shows applications, so each program running in the guest gets one
  * to stand for it: a bundle with its name and icon around the BlueStandIn
- * tool (StandIn/main.m), running for as long as the program does.
+ * tool (StandIn/main.m), running for as long as the program does.  The
+ * bundle stays, with the program's place in the guest, so that the Dock can
+ * keep it: started from there, the tool asks Blue for the program over a
+ * socket and stands for it in the same way.
  */
 
 #import "BlueStandIns.h"
 #import "BlueBackends.h"
 #import "BlueGuest.h"
 #import "BlueGuestMenus.h"
+#import "BlueIdentity.h"
 #import "BlueWindows.h"
 
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 
 /* One program's stand-in. */
 @interface BlueStandInTask : NSObject
-@property uint64_t program;
+@property uint64_t program;          /* 0 while it is being opened */
 @property (copy) NSString *name;     /* as the guest calls it */
-@property (strong) NSTask *task;
+@property (copy) NSString *path;     /* where it is in the guest */
+@property (strong) NSTask *task;     /* nil when the Dock started it */
+@property (strong) NSFileHandle *input, *output;
+@property pid_t pid;
 @property NSTimeInterval ended;      /* 0 while it runs */
+@property NSTimeInterval asked;      /* when its program was asked for */
 @end
 
 @implementation BlueStandInTask
 @end
 
+/* How long a program the Dock asked for may take to show up. */
+static const NSTimeInterval Opening = 90;
+
 @implementation BlueStandIns
 {
   BlueWindows *windows;
   NSMutableDictionary *standIns;     /* by program number */
+  NSMutableArray *opening;           /* started by the Dock */
+  NSMutableArray *calling;           /* connected, not yet said for what */
   NSTimer *timer;
-  NSString *folder;
+  NSString *folder, *socketPath;
+  int listening;
   Display *dpy;
 }
 
@@ -43,39 +61,78 @@
 {
   if ((self = [super init]))
     {
+      NSString *support = [[NSSearchPathForDirectoriesInDomains(
+                              NSApplicationSupportDirectory, NSUserDomainMask,
+                              YES) firstObject]
+                            stringByAppendingPathComponent: @"Blue"];
+
       windows = shown;
       standIns = [[NSMutableDictionary alloc] init];
-      folder = [[NSSearchPathForDirectoriesInDomains(NSCachesDirectory,
-                   NSUserDomainMask, YES) firstObject]
-                 stringByAppendingPathComponent: @"Blue/StandIns"];
+      opening = [[NSMutableArray alloc] init];
+      calling = [[NSMutableArray alloc] init];
+      folder = [support stringByAppendingPathComponent: @"StandIns"];
+      socketPath = [support stringByAppendingPathComponent: @"StandIns.sock"];
+      listening = -1;
     }
   return self;
 }
 
-- (void) start
+/* Where stand-ins the Dock starts ask for their program. */
+- (void) listen
 {
-  if (blueEmu->Apps == NULL)
+  struct sockaddr_un address = { .sun_family = AF_UNIX };
+  const char *path = [socketPath fileSystemRepresentation];
+
+  [[NSFileManager defaultManager] createDirectoryAtPath: folder
+    withIntermediateDirectories: YES attributes: nil error: NULL];
+  if (strlen(path) >= sizeof(address.sun_path))
     {
       return;
     }
-  [[NSFileManager defaultManager] removeFileAtPath: folder handler: nil];
-  dpy = XOpenDisplay(NULL);
-  if (dpy != NULL)
+  strcpy(address.sun_path, path);
+  unlink(path);
+  listening = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+  if (listening >= 0
+      && (bind(listening, (struct sockaddr *)&address, sizeof(address)) != 0
+          || listen(listening, 8) != 0))
     {
-      XSelectInput(dpy, DefaultRootWindow(dpy), PropertyChangeMask);
+      close(listening);
+      listening = -1;
     }
-  timer = [NSTimer scheduledTimerWithTimeInterval: 0.5 target: self
+}
+
+- (void) start
+{
+  [self listen];
+  if (blueEmu->Apps != NULL)
+    {
+      dpy = XOpenDisplay(NULL);
+      if (dpy != NULL)
+        {
+          XSelectInput(dpy, DefaultRootWindow(dpy), PropertyChangeMask);
+        }
+    }
+  timer = [NSTimer scheduledTimerWithTimeInterval: 0.25 target: self
     selector: @selector(tick:) userInfo: nil repeats: YES];
 }
 
 - (void) stop
 {
   [timer invalidate];
-  for (BlueStandInTask *standIn in [standIns allValues])
+  for (BlueStandInTask *standIn in [[standIns allValues]
+                                     arrayByAddingObjectsFromArray: opening])
     {
       [self end: standIn];
     }
   [standIns removeAllObjects];
+  [opening removeAllObjects];
+  [calling removeAllObjects];
+  if (listening >= 0)
+    {
+      close(listening);
+      unlink([socketPath fileSystemRepresentation]);
+      listening = -1;
+    }
   if (dpy != NULL)
     {
       XCloseDisplay(dpy);
@@ -124,7 +181,7 @@
 
       for (BlueStandInTask *standIn in [standIns allValues])
         {
-          if (standIn.ended == 0 && [[standIn task] processIdentifier] == pid)
+          if (standIn.ended == 0 && standIn.pid == pid)
             {
               [self front: standIn];
             }
@@ -140,9 +197,12 @@
 - (void) end: (BlueStandInTask *)standIn
 {
   [[NSNotificationCenter defaultCenter] removeObserver: self
-    name: NSFileHandleReadCompletionNotification
-    object: [[[standIn task] standardOutput] fileHandleForReading]];
-  [[[[standIn task] standardInput] fileHandleForWriting] closeFile];
+    name: NSFileHandleReadCompletionNotification object: [standIn output]];
+  if (standIn.input == standIn.output)
+    {
+      shutdown([standIn.input fileDescriptor], SHUT_RDWR);
+    }
+  [[standIn input] closeFile];
 }
 
 /* A bundle for the program, and where in it the tool is. */
@@ -153,8 +213,10 @@
     [name stringByAppendingPathExtension: @"app"]];
   NSString *resources = [bundle stringByAppendingPathComponent: @"Resources"];
   NSString *tool = [bundle stringByAppendingPathComponent: name];
+  NSString *infoPath = [resources
+    stringByAppendingPathComponent: @"Info-gnustep.plist"];
   NSMutableDictionary *info = [NSMutableDictionary dictionary];
-  BOOL icon = NO;
+  NSData *icon = BlueIdentityIcon(app, 128);
 
   [fm createDirectoryAtPath: resources withIntermediateDirectories: YES
                  attributes: nil error: NULL];
@@ -166,31 +228,23 @@
       return nil;
     }
 
-  for (int i = 0; i < 32 * 32 && !icon; i++)
+  if (icon != nil)
     {
-      icon = app->icon[i] != 0;
-    }
-  if (icon)
-    {
-      /* Four times as large, so that its pixels stay sharp. */
       NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
         initWithBitmapDataPlanes: NULL pixelsWide: 128 pixelsHigh: 128
         bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
-        colorSpaceName: NSCalibratedRGBColorSpace bytesPerRow: 128 * 4
-        bitsPerPixel: 32];
+        colorSpaceName: NSCalibratedRGBColorSpace
+        bitmapFormat: NSAlphaNonpremultipliedBitmapFormat
+        bytesPerRow: 128 * 4 bitsPerPixel: 32];
       unsigned char *to = [rep bitmapData];
+      const uint32_t *from = [icon bytes];
 
-      for (int y = 0; y < 128; y++)
+      for (int i = 0; i < 128 * 128; i++, to += 4)
         {
-          for (int x = 0; x < 128; x++, to += 4)
-            {
-              uint32_t argb = app->icon[y / 4 * 32 + x / 4];
-
-              to[0] = argb >> 16;
-              to[1] = argb >> 8;
-              to[2] = argb;
-              to[3] = argb >> 24;
-            }
+          to[0] = from[i] >> 16;
+          to[1] = from[i] >> 8;
+          to[2] = from[i];
+          to[3] = from[i] >> 24;
         }
       [[rep TIFFRepresentation] writeToFile: [resources
         stringByAppendingPathComponent: @"Icon.tiff"] atomically: YES];
@@ -198,32 +252,53 @@
     }
   [info setObject: name forKey: @"ApplicationName"];
   [info setObject: name forKey: @"NSExecutable"];
-  [info writeToFile: [resources stringByAppendingPathComponent:
-                       @"Info-gnustep.plist"] atomically: YES];
+  NSString *path = [NSString stringWithCString: app->path
+                             encoding: NSMacOSRomanStringEncoding];
+
+  if ([path length] > 0)
+    {
+      [info setObject: path forKey: @"BlueGuestPath"];
+    }
+  [info setObject: [[NSBundle mainBundle] bundlePath] forKey: @"BlueApplication"];
+  [info writeToFile: infoPath atomically: YES];
   return tool;
+}
+
+- (void) listenTo: (NSFileHandle *)output
+{
+  [[NSNotificationCenter defaultCenter] addObserver: self
+    selector: @selector(heard:)
+        name: NSFileHandleReadCompletionNotification object: output];
+  [output readInBackgroundAndNotify];
 }
 
 - (BlueStandInTask *) standInFor: (const BlueEmuApp *)app
 {
-  NSString *guest = [NSString stringWithCString: app->name
-                              encoding: NSMacOSRomanStringEncoding];
-  NSString *name = [guest stringByReplacingOccurrencesOfString: @"/"
-                                                    withString: @":"];
-
-  if ([name length] == 0 || [name hasPrefix: @"."])
-    {
-      return nil;
-    }
-  /* The desktop tells applications apart by name. */
-  if ([[NSWorkspace sharedWorkspace] fullPathForApplication: name] != nil)
-    {
-      name = [name stringByAppendingString: @" (Blue)"];
-    }
-  NSString *tool = [self bundleFor: app named: name];
+  NSString *name = BlueIdentityName(app);
+  NSString *tool = name ? [self bundleFor: app named: name] : nil;
 
   if (tool == nil)
     {
       return nil;
+    }
+  NSString *guest = [NSString stringWithCString: app->name
+                              encoding: NSMacOSRomanStringEncoding];
+  NSString *path = [NSString stringWithCString: app->path
+                             encoding: NSMacOSRomanStringEncoding];
+
+  /* One the Dock has started already stands for it now. */
+  for (NSUInteger i = 0; i < [opening count]; i++)
+    {
+      BlueStandInTask *waiting = [opening objectAtIndex: i];
+
+      if ([waiting.path caseInsensitiveCompare: path] == NSOrderedSame)
+        {
+          waiting.program = app->id;
+          waiting.name = guest;
+          [opening removeObjectAtIndex: i];
+          [self front: waiting];
+          return waiting;
+        }
     }
   NSTask *task = [[NSTask alloc] init];
   NSMutableDictionary *environment = [[[NSProcessInfo processInfo]
@@ -245,16 +320,100 @@
     }
 
   BlueStandInTask *standIn = [[BlueStandInTask alloc] init];
-  NSFileHandle *output = [[task standardOutput] fileHandleForReading];
 
   standIn.program = app->id;
   standIn.name = guest;
+  standIn.path = path;
   standIn.task = task;
-  [[NSNotificationCenter defaultCenter] addObserver: self
-    selector: @selector(heard:)
-        name: NSFileHandleReadCompletionNotification object: output];
-  [output readInBackgroundAndNotify];
+  standIn.pid = [task processIdentifier];
+  standIn.input = [[task standardInput] fileHandleForWriting];
+  standIn.output = [[task standardOutput] fileHandleForReading];
+  [self listenTo: standIn.output];
   return standIn;
+}
+
+/*
+ * What a stand-in the Dock started says first: its process, and where in the
+ * guest its program is, each on a line.
+ */
+- (void) answer
+{
+  int fd;
+
+  while (listening >= 0 && (fd = accept(listening, NULL, NULL)) >= 0)
+    {
+      fcntl(fd, F_SETFD, FD_CLOEXEC);
+      [calling addObject: @{ @"fd": @(fd), @"said": [NSMutableData data] }];
+    }
+  for (NSDictionary *caller in [calling copy])
+    {
+      int from = [[caller objectForKey: @"fd"] intValue];
+      NSMutableData *said = [caller objectForKey: @"said"];
+      char buffer[1024];
+      ssize_t n = recv(from, buffer, sizeof(buffer), MSG_DONTWAIT);
+
+      if (n > 0)
+        {
+          [said appendBytes: buffer length: n];
+        }
+      NSArray *lines = [[[NSString alloc] initWithData: said
+                           encoding: NSUTF8StringEncoding]
+                         componentsSeparatedByString: @"\n"];
+
+      if ([lines count] >= 3)
+        {
+          [calling removeObject: caller];
+          [self open: [lines objectAtIndex: 1] for: from
+                 pid: [[lines objectAtIndex: 0] intValue]];
+        }
+      else if (n == 0 || (n < 0 && errno != EAGAIN) || [said length] > 4096)
+        {
+          [calling removeObject: caller];
+          close(from);
+        }
+    }
+}
+
+- (void) open: (NSString *)path for: (int)fd pid: (pid_t)pid
+{
+  NSData *mac = [path dataUsingEncoding: NSMacOSRomanStringEncoding
+                   allowLossyConversion: NO];
+  NSFileHandle *handle = [[NSFileHandle alloc] initWithFileDescriptor: fd
+                                               closeOnDealloc: YES];
+  BlueStandInTask *standIn = [[BlueStandInTask alloc] init];
+
+  standIn.path = path;
+  standIn.pid = pid;
+  standIn.input = standIn.output = handle;
+  standIn.asked = [NSDate timeIntervalSinceReferenceDate];
+  for (BlueStandInTask *other in [standIns allValues])
+    {
+      if (other.ended == 0
+          && [other.path caseInsensitiveCompare: path] == NSOrderedSame)
+        {
+          /* It runs, with an icon already. */
+          [self front: other];
+          [self end: standIn];
+          return;
+        }
+    }
+  if (mac == nil || [mac length] == 0 || [mac length] > 255)
+    {
+      [self end: standIn];
+      return;
+    }
+  NSMutableData *name = [mac mutableCopy];
+
+  [name appendBytes: "" length: 1];
+  blueEmu->Open([name bytes]);
+  /* Where the guest does not say what runs, there is nothing to stand for. */
+  if (blueEmu->Apps == NULL)
+    {
+      [self end: standIn];
+      return;
+    }
+  [opening addObject: standIn];
+  [self listenTo: handle];
 }
 
 - (void) heard: (NSNotification *)note
@@ -262,12 +421,10 @@
   NSData *data = [[note userInfo]
                    objectForKey: NSFileHandleNotificationDataItem];
 
-  for (NSNumber *key in [standIns allKeys])
+  for (BlueStandInTask *standIn in [[standIns allValues]
+                                     arrayByAddingObjectsFromArray: opening])
     {
-      BlueStandInTask *standIn = [standIns objectForKey: key];
-
-      if ([[[standIn task] standardOutput] fileHandleForReading]
-          != [note object])
+      if (standIn.output != [note object] || standIn.ended != 0)
         {
           continue;
         }
@@ -276,12 +433,13 @@
           /* It has been quit, or has crashed. */
           [self end: standIn];
           standIn.ended = [NSDate timeIntervalSinceReferenceDate];
+          [opening removeObject: standIn];
           return;
         }
       NSString *said = [[NSString alloc] initWithData: data
                                              encoding: NSASCIIStringEncoding];
 
-      if ([said rangeOfString: @"quit"].length)
+      if ([said rangeOfString: @"quit"].length && standIn.program != 0)
         {
           [self front: standIn];
           blueEmu->QuitApp(standIn.program);
@@ -294,13 +452,24 @@
 - (void) tick: (NSTimer *)tick
 {
   static BlueEmuApp apps[BlueEmuAppMax];
-  int n = blueEmu->Apps(apps, BlueEmuAppMax);
+  int n = blueEmu->Apps ? blueEmu->Apps(apps, BlueEmuAppMax) : 0;
   NSMutableSet *now = [NSMutableSet set];
   NSTimeInterval time = [NSDate timeIntervalSinceReferenceDate];
 
+  [self answer];
   if (dpy != NULL)
     {
       [self follow];
+    }
+  BlueIdentityApps(apps, n);
+  /* The guest has had time: it could not open this one, and has said so. */
+  for (BlueStandInTask *standIn in [opening copy])
+    {
+      if (time - standIn.asked > Opening)
+        {
+          [self end: standIn];
+          [opening removeObject: standIn];
+        }
     }
   for (int i = 0; i < n; i++)
     {
@@ -308,6 +477,12 @@
       BlueStandInTask *standIn = [standIns objectForKey: key];
 
       [now addObject: key];
+      /* The Finder is part of the desktop, as Workspace is: its windows get
+         its icon, the Dock none. */
+      if (apps[i].finder)
+        {
+          continue;
+        }
       /* One that is gone while its program runs on comes back, for a
          program that did not quit when asked. */
       if (standIn != nil && (standIn.ended == 0 || time - standIn.ended < 10))

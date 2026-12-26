@@ -34,12 +34,18 @@ typedef struct
 } BlueEmuWindow;
 
 /* A program running in the guest. */
-enum { BlueEmuAppMax = 32 };
+enum { BlueEmuAppMax = 32, BlueEmuIconMax = 128 };
 typedef struct
 {
   uint64_t id;           /* its process serial number */
   char name[32];         /* MacRoman */
-  uint32_t icon[32 * 32];  /* all transparent when there is none */
+  int finder;            /* the Finder, which the Dock shows no icon for */
+  /* Its partition, where its window records are. */
+  uint32_t partition, partitionSize;
+  char path[256];        /* MacRoman, from the volume's name; "" if unknown */
+  /* The best icon it has: iconSize pixels square, 0 when there is none. */
+  int iconSize;
+  uint32_t icon[BlueEmuIconMax * BlueEmuIconMax];
 } BlueEmuApp;
 
 /* The pointer the guest wants shown. */
@@ -97,8 +103,8 @@ int BlueEmuPeek(uint32_t address, void *out, uint32_t length);
    so an emulator's library does not define it and its table has NULL. */
 void BlueEmuSetMuted(int muted) __attribute__((weak));
 
-/* Optional: the programs running in the guest, leaving out the Finder and
-   those that only work in the background; bringing one to the front, and
+/* Optional: the programs running in the guest, leaving out those that only
+   work in the background; bringing one to the front, and
    asking one to quit.  Backends without them have NULL in the table. */
 int BlueEmuApps(BlueEmuApp *out, int max) __attribute__((weak));
 void BlueEmuFrontApp(uint64_t id) __attribute__((weak));
