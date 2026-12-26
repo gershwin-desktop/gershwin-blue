@@ -44,8 +44,9 @@
                                        action: @selector(useBlueMenuBar:)
                                 keyEquivalent: @""];
   [item setTarget: preferencesTarget];
-  [blue addItemWithTitle: @"Quit" action: @selector(terminate:)
-           keyEquivalent: @"q"];
+  /* No Command-Q: it quits the Mac application. */
+  [blue addItemWithTitle: @"Quit Blue" action: @selector(terminate:)
+           keyEquivalent: @""];
   [main setSubmenu: blue
            forItem: [main addItemWithTitle: @"Blue" action: NULL
                              keyEquivalent: @""]];
@@ -127,6 +128,112 @@
   return sub;
 }
 
+/* One item of a Mac menu as a GNUstep one, added to "menu". */
+- (NSMenuItem *) addItem: (NSDictionary *)i number: (unsigned)n
+                      of: (NSDictionary *)d left: (NSNumber *)left
+                      to: (NSMenu *)menu title: (NSString *)title
+{
+  NSArray *path = @[ @[ [d objectForKey: @"id"], @(n) ] ];
+  NSMenuItem *item = (NSMenuItem *)[menu addItemWithTitle: title
+    action: @selector(choose:) keyEquivalent: [i objectForKey: @"key"]];
+
+  [item setEnabled: [[i objectForKey: @"enabled"] boolValue]];
+  [item setTarget: self];
+  [item setRepresentedObject: @{ @"left": left, @"path": path }];
+  return item;
+}
+
+/*
+ * The front application's own menu, as the other menu bar's Apple menu and
+ * File menu have it: what the application put above the Apple menu's first
+ * line (its About item), and Quit.  "quit" gets where Quit was found.
+ */
+- (NSMenu *) applicationMenu: (NSString *)name quit: (NSDictionary **)quit
+{
+  NSMenu *menu = [[NSMenu alloc] initWithTitle: name];
+  NSDictionary *apple = nil, *file = nil, *item = nil;
+  unsigned number = 0;
+
+  [menu setAutoenablesItems: NO];
+  for (NSDictionary *d in menus)
+    {
+      if ([[d objectForKey: @"title"] isEqualToString: @"\x14"])
+        {
+          apple = d;
+        }
+    }
+
+  NSArray *items = [apple objectForKey: @"items"];
+  unsigned own = 0;
+
+  while (own < [items count]
+         && ![[[items objectAtIndex: own] objectForKey: @"title"] hasPrefix: @"-"])
+    {
+      own++;
+    }
+  /* With no line, these may be anything: take none. */
+  if (own < [items count])
+    {
+      for (unsigned n = 1; n <= own; n++)
+        {
+          NSDictionary *i = [items objectAtIndex: n - 1];
+
+          [self addItem: i number: n of: apple left: [apple objectForKey: @"left"]
+                     to: menu title: [i objectForKey: @"title"]];
+        }
+    }
+
+  /* Quit is the Command-Q item, whatever the application calls it. */
+  for (NSDictionary *d in menus)
+    {
+      unsigned n = 0;
+
+      for (NSDictionary *i in [d objectForKey: @"items"])
+        {
+          n++;
+          if (item == nil && [[d objectForKey: @"id"] intValue] > 0
+              && [[i objectForKey: @"key"] isEqualToString: @"q"]
+              && [i objectForKey: @"submenu"] == nil)
+            {
+              file = d;
+              item = i;
+              number = n;
+            }
+        }
+    }
+  if (item)
+    {
+      if ([menu numberOfItems] > 0)
+        {
+          [menu addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
+        }
+      [self addItem: item number: number of: file left: [file objectForKey: @"left"]
+                 to: menu title: [@"Quit " stringByAppendingString: name]];
+      *quit = @{ @"menu": [file objectForKey: @"id"], @"item": @(number) };
+    }
+  return menu;
+}
+
+/* Takes out item "number" (from 1) and any line this leaves at either end or
+   next to another. */
+- (void) removeItem: (int)number from: (NSMenu *)menu
+{
+  int at = number - 1;
+
+  [menu removeItemAtIndex: at];
+  if (at < [menu numberOfItems]
+      && [(NSMenuItem *)[menu itemAtIndex: at] isSeparatorItem]
+      && (at == 0 || [(NSMenuItem *)[menu itemAtIndex: at - 1] isSeparatorItem]))
+    {
+      [menu removeItemAtIndex: at];
+    }
+  while ([menu numberOfItems] > 0
+         && [(NSMenuItem *)[menu itemAtIndex: [menu numberOfItems] - 1] isSeparatorItem])
+    {
+      [menu removeItemAtIndex: [menu numberOfItems] - 1];
+    }
+}
+
 - (void) nativeTick: (NSTimer *)tick
 {
   /* A stand-in while the Mac has no window of its own on screen. */
@@ -148,6 +255,20 @@
   menus = now;
 
   NSMenu *main = [self mainMenu];
+  NSString *name = BlueGuestFrontName(menus);
+  NSDictionary *quit = nil;
+
+  if (name)
+    {
+      NSMenu *app = [self applicationMenu: name quit: &quit];
+
+      if ([app numberOfItems] > 0)
+        {
+          [main setSubmenu: app
+                   forItem: [main addItemWithTitle: name action: NULL
+                                     keyEquivalent: @""]];
+        }
+    }
 
   for (unsigned m = 0; m < [menus count]; m++)
     {
@@ -164,8 +285,19 @@
         {
           continue;
         }
-      [main setSubmenu: [self menu: d title: title
-                              left: [d objectForKey: @"left"] path: @[]]
+      NSMenu *converted = [self menu: d title: title
+                                left: [d objectForKey: @"left"] path: @[]];
+
+      if ([[quit objectForKey: @"menu"] isEqual: [d objectForKey: @"id"]])
+        {
+          [self removeItem: [[quit objectForKey: @"item"] intValue] from: converted];
+        }
+      /* It may have held nothing but Quit. */
+      if ([converted numberOfItems] == 0)
+        {
+          continue;
+        }
+      [main setSubmenu: converted
                forItem: [main addItemWithTitle: title action: NULL
                                  keyEquivalent: @""]];
     }

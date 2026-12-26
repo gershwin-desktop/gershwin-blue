@@ -17,6 +17,10 @@
  */
 NSArray *BlueGuestReadMenus(void);
 
+/* The front application's name, from the Application menu among "menus";
+   nil when there is none. */
+NSString *BlueGuestFrontName(NSArray *menus);
+
 /*
  * Choose an item in Mac OS.  "left" is that of the menu in the menu bar;
  * "path" leads from there to the item: one @[menu id, item number from 1] for

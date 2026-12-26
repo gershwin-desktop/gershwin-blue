@@ -132,7 +132,7 @@ static NSString *RunningName(void)
 }
 
 /* The front process's name, from the Application menu among "menus". */
-static NSString *FrontName(NSArray *menus)
+NSString *BlueGuestFrontName(NSArray *menus)
 {
   for (NSDictionary *menu in menus)
     {
@@ -233,7 +233,7 @@ NSArray *BlueGuestReadMenus(void)
     {
       [handles setObject: @(handle) forKey: running];
       latest = handle;
-      front = FrontName(menus);
+      front = BlueGuestFrontName(menus);
       if (front == nil || [front isEqualToString: running])
         {
           return menus;
@@ -241,12 +241,12 @@ NSArray *BlueGuestReadMenus(void)
     }
   else
     {
-      front = latest ? FrontName(ReadMenuList(latest)) : nil;
+      front = latest ? BlueGuestFrontName(ReadMenuList(latest)) : nil;
     }
   handle = front ? [[handles objectForKey: front] unsignedIntValue] : 0;
   menus = handle ? ReadMenuList(handle) : nil;
   /* Not a list that has since been freed. */
-  return [FrontName(menus) isEqualToString: front] ? menus : nil;
+  return [BlueGuestFrontName(menus) isEqualToString: front] ? menus : nil;
 }
 
 /* The entry of the open menu at a depth (0: the one in the menu bar), once it
