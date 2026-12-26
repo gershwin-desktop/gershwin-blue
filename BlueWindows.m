@@ -216,16 +216,16 @@ static Window ActiveWindow(void)
 
 /* A panel of Blue's own, such as Preferences, which raising the guest's
    windows would cover. */
-static BOOL PanelOpen(void)
+static NSWindow *OpenPanel(void)
 {
   for (NSWindow *w in [NSApp windows])
     {
       if ([w isVisible] && [w level] == NSFloatingWindowLevel)
         {
-          return YES;
+          return w;
         }
     }
-  return NO;
+  return nil;
 }
 
 @interface BlueWindow : NSWindow
@@ -574,7 +574,7 @@ BLUE_FILES_DROP_METHODS
     {
       return;
     }
-  if (!PanelOpen() && [order count] > 0)
+  if (OpenPanel() == nil && [order count] > 0)
     {
       [self restack: order raise: YES all: YES];
     }
@@ -907,16 +907,26 @@ BLUE_FILES_DROP_METHODS
   /* "added" also when one was made anew, in the same place in the order. */
   if (added || ![now isEqual: order])
     {
-      [self restack: now raise: (added || [NSApp isActive]) && !PanelOpen()
+      [self restack: now raise: (added || [NSApp isActive]) && OpenPanel() == nil
                     all: NO];
       order = now;
     }
   if (mapped && [NSDate timeIntervalSinceReferenceDate] - mapped > 0.6)
     {
       mapped = 0;
-      if (!PanelOpen())
+      NSWindow *panel = OpenPanel();
+
+      if (panel == nil)
         {
           [self restack: now raise: YES all: NO];
+        }
+      else
+        {
+          /* Preferences just turned the frames on, and the window manager
+             has focused one of them: without the focus back, Gershwin's bar
+             shows no menus. */
+          [NSApp activateIgnoringOtherApps: YES];
+          [panel makeKeyAndOrderFront: nil];
         }
     }
 }
