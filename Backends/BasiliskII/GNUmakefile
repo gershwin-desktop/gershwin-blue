@@ -5,18 +5,15 @@ BUNDLE_EXTENSION = .backend
 BasiliskII_OBJC_FILES = BasiliskIIBackend.m
 BasiliskII_PRINCIPAL_CLASS = BasiliskIIBackend
 ADDITIONAL_OBJCFLAGS += -fobjc-arc -Wall -I../../Common
-BasiliskII_BUNDLE_LIBS = -Lobj-emulator -lBasiliskII
-ADDITIONAL_LDFLAGS += -Wl,-rpath,'$$ORIGIN/Resources'
+EMULATOR_LIB = BasiliskII
+include ../../Common/emulator.make
 
 include $(GNUSTEP_MAKEFILES)/bundle.make
 
-# The emulator is a library of its own, built from the submodule here.
+# The emulator is a library of its own, built from the submodule here, and runs
+# as a process of its own (Common/emulator.make).
 before-all::
 	./build.sh
-
-after-all::
-	$(MKDIRS) BasiliskII.backend/Resources
-	cp obj-emulator/libBasiliskII.so BasiliskII.backend/Resources/
 
 after-clean::
 	rm -rf obj-emulator

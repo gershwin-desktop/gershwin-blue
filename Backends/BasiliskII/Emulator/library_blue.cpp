@@ -38,7 +38,6 @@ void BlueEmuExiting(void)
 {
 	pthread_mutex_lock(&memory);
 	gone = true;
-	running = 0;
 	pthread_mutex_unlock(&memory);
 }
 
@@ -78,7 +77,7 @@ int BlueEmuRunning(void) { return running; }
    when it has published a frame. */
 static bool ready(void)
 {
-	return running && BlueEmuSerial() != 0;
+	return running && !gone && BlueEmuSerial() != 0;
 }
 
 void BlueEmuMouseMove(int x, int y)
@@ -114,6 +113,17 @@ bool BlueGuestRead(uint32_t address, void *out, uint32_t length)
 		return false;
 	Mac2Host_memcpy(out, address, length);
 	return true;
+}
+
+/* The same, for Blue to read in place. */
+int BlueEmuMemory(BlueEmuRange *out, int max)
+{
+	if (max < 1)
+		return 0;
+	out[0].address = 0;
+	out[0].length = RAMSize;
+	out[0].host = Mac2HostAddr(0);
+	return 1;
 }
 
 int BlueEmuPeek(uint32_t address, void *out, uint32_t length)
