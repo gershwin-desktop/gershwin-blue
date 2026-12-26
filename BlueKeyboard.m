@@ -7,6 +7,7 @@
 #import "BlueKeyboard.h"
 #import "BlueGuestMenus.h"
 #import "BlueBackends.h"
+#import "BlueTyping.h"
 
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
@@ -83,6 +84,10 @@ static XkbDescPtr keyboard;
 /* The Mac code each X keycode holds down, plus one; 0 when it is up. */
 static int held[256];
 static int capsDown;
+/* Shift and Option in the Mac are not as held on the host, for a character. */
+static BOOL altered;
+/* The accent of a dead key, waiting for its letter. */
+static unichar accent;
 
 static KeySym DefaultKeysym(NSString *name, KeySym fallback)
 {
@@ -236,8 +241,160 @@ static void FollowCapsLock(void)
     }
 }
 
+static BOOL Down(int code)
+{
+  for (int i = 0; i < 256; i++)
+    {
+      if (held[i] == code + 1)
+        {
+          return YES;
+        }
+    }
+  return NO;
+}
+
+/* Shift and Option as they are on the host again. */
+static void Restore(void)
+{
+  if (altered)
+    {
+      altered = NO;
+      blueEmu->Key(macShift, Down(macShift));
+      blueEmu->Key(macOption, Down(macOption));
+    }
+}
+
+/* The combining mark of a dead key, and what it types by itself. */
+static unichar DeadMark(KeySym sym, uint32_t *alone)
+{
+  static const struct { KeySym sym; unichar mark; uint32_t alone; } dead[] = {
+    { XK_dead_grave, 0x0300, '`' }, { XK_dead_acute, 0x0301, '\'' },
+    { XK_dead_circumflex, 0x0302, '^' }, { XK_dead_tilde, 0x0303, '~' },
+    { XK_dead_diaeresis, 0x0308, '"' },
+  };
+
+  for (unsigned i = 0; i < COUNT(dead); i++)
+    {
+      if (dead[i].sym == sym || dead[i].mark == sym)
+        {
+          if (alone)
+            {
+              *alone = dead[i].alone;
+            }
+          return dead[i].mark;
+        }
+    }
+  return 0;
+}
+
+static uint32_t Character(KeySym sym)
+{
+  if ((sym >= 0x20 && sym <= 0x7e) || (sym >= 0xa0 && sym <= 0xff))
+    {
+      return sym;
+    }
+  if (sym == XK_EuroSign)
+    {
+      return 0x20ac;
+    }
+  return (sym & 0xff000000) == 0x01000000 ? sym & 0xffffff : 0;
+}
+
+/* Presses the Mac's keys for "c" as the key "keycode". */
+static BOOL Stroke(unsigned keycode, uint32_t c)
+{
+  BlueStroke s;
+
+  if (!BlueStrokeFor(c, &s))
+    {
+      return NO;
+    }
+  altered = YES;
+  if (s.dead >= 0)
+    {
+      blueEmu->Key(macShift, 0);
+      blueEmu->Key(macOption, 1);
+      blueEmu->Key(s.dead, 1);
+      blueEmu->Key(s.dead, 0);
+    }
+  blueEmu->Key(macShift, s.shift);
+  blueEmu->Key(macOption, s.option);
+  Hold(keycode, s.code, YES);
+  return YES;
+}
+
+/*
+ * A key going down that types a character: in the Mac, that character.  NO
+ * when the key at its place with the modifiers held already types it, or when
+ * it types none.
+ */
+static BOOL Type(unsigned keycode, int code, const XkbStateRec *state)
+{
+  unsigned consumed = 0;
+  KeySym sym = NoSymbol;
+
+  if (Down(macCommand) || Down(macControl)
+      || !XkbLookupKeySym(display, keycode,
+                          XkbBuildCoreState(state->mods, state->group),
+                          &consumed, &sym))
+    {
+      return NO;
+    }
+  uint32_t alone = 0, c = Character(sym);
+  unichar mark = DeadMark(sym, NULL);
+
+  if (mark && !accent)
+    {
+      accent = mark;
+      return YES;
+    }
+  if (accent)
+    {
+      unichar waiting = accent;
+
+      accent = 0;
+      DeadMark(waiting, &alone);
+      /* The same dead key twice, or then a space: the accent itself. */
+      if (mark == waiting || c == ' ')
+        {
+          return Stroke(keycode, alone);
+        }
+      if (c > 0 && c < 0x10000)
+        {
+          unichar pair[2] = { c, waiting };
+          NSString *one = [[NSString stringWithCharacters: pair length: 2]
+                            precomposedStringWithCanonicalMapping];
+
+          if ([one length] == 1 && Stroke(keycode, [one characterAtIndex: 0]))
+            {
+              return YES;
+            }
+        }
+    }
+  if (c == 0)
+    {
+      return NO;
+    }
+  /* With Option held and the host's layout making nothing of it, it is meant
+     for the Mac. */
+  if (Down(macOption) && !(consumed & Mod5Mask))
+    {
+      return NO;
+    }
+  BlueStroke s;
+
+  if (!Down(macOption) && BlueStrokeFor(c, &s) && s.dead < 0 && !s.option
+      && s.code == code
+      && (s.shift == Down(macShift) || (capsDown && c < 0x80 && isalpha(c))))
+    {
+      return NO;
+    }
+  return Stroke(keycode, c);
+}
+
 void BlueKeyboardReleaseAll(void)
 {
+  accent = 0;
   for (int i = 0; i < 256; i++)
     {
       if (held[i])
@@ -287,6 +444,20 @@ void BlueKeyboardEvent(NSEvent *event)
     {
       Start();
     }
+  /* A character the input method composed, from a dead key say, comes as
+     no key at all. */
+  if (display != NULL && type == NSKeyDown && keycode < 8
+      && [[event characters] length] == 1)
+    {
+      Restore();
+      /* A code no key of the host's has holds it, and lets it go. */
+      if (Stroke(0, [[event characters] characterAtIndex: 0]))
+        {
+          Hold(0, 0, NO);
+          Restore();
+        }
+      return;
+    }
   if (display == NULL || keycode < 8 || keycode > 255)
     {
       return;
@@ -323,7 +494,11 @@ void BlueKeyboardEvent(NSEvent *event)
     }
   if (type != NSFlagsChanged)
     {
-      Hold(keycode, code, type == NSKeyDown);
+      Restore();
+      if (type == NSKeyUp || modifier >= 0 || !Type(keycode, code, &state))
+        {
+          Hold(keycode, code, type == NSKeyDown);
+        }
       return;
     }
 

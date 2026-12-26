@@ -20,7 +20,7 @@ APP_NAME = Blue
 Blue_OBJC_FILES = main.m BlueBackends.m BlueGuest.m BlueGuestMenus.m \
 	BlueNativeMenuBar.m BlueOverlayMenuBar.m BluePreferences.m \
 	BlueDownload.m BlueScreenView.m BlueStartup.m BlueWindows.m \
-	BluePointer.m BlueScroll.m BlueKeyboard.m BlueClipboard.m BlueFiles.m BlueStandIns.m \
+	BluePointer.m BlueScroll.m BlueKeyboard.m BlueTyping.m BlueClipboard.m BlueFiles.m BlueStandIns.m \
 	BlueMedia.m BlueLibrary.m
 # The disks kept on this computer, and the reader that completes them.
 Blue_OBJC_FILES += BlueStorage.m
