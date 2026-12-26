@@ -110,6 +110,50 @@ static void RaiseBelowDock(Display *dpy, Window window, Window dock)
   XConfigureWindow(dpy, window, CWSibling | CWStackMode, &c);
 }
 
+/*
+ * Has the window manager list this one in its window overview and in
+ * Alt-Tab, which without a frame of its own it would not.
+ */
+static void SetListed(NSWindow *window, BOOL listed)
+{
+  Window w = (Window)(uintptr_t)[window windowRef];
+  Atom atom = XInternAtom(dpy, "_GERSHWIN_DOCUMENT_WINDOW", False);
+  long yes = 1;
+
+  if (listed)
+    {
+      XChangeProperty(dpy, w, atom, XA_CARDINAL, 32, PropModeReplace,
+                      (unsigned char *)&yes, 1);
+    }
+  else
+    {
+      XDeleteProperty(dpy, w, atom);
+    }
+}
+
+/* The window the desktop has made active, or None. */
+static Window ActiveWindow(void)
+{
+  Atom actual;
+  int format;
+  unsigned long n = 0, left;
+  unsigned char *value = NULL;
+  Window active = None;
+
+  if (XGetWindowProperty(dpy, DefaultRootWindow(dpy),
+                         XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False), 0, 1,
+                         False, XA_WINDOW, &actual, &format, &n, &left,
+                         &value) == Success && n == 1)
+    {
+      active = *(Window *)value;
+    }
+  if (value)
+    {
+      XFree(value);
+    }
+  return active;
+}
+
 /* A panel of Blue's own, such as Preferences, which raising the guest's
    windows would cover. */
 static BOOL PanelOpen(void)
@@ -301,6 +345,8 @@ BLUE_FILES_DROP_METHODS
   NSArray *order;                   /* guest addresses, front to back */
   NSTimer *timer;
   uint32_t serial;
+  Window active;                    /* as last seen */
+  BOOL activeOurs;                  /* and whether it was one of these */
 }
 
 - (void) start
@@ -320,12 +366,57 @@ BLUE_FILES_DROP_METHODS
   [[NSRunLoop currentRunLoop] addTimer: timer forMode: NSEventTrackingRunLoopMode];
 }
 
-/* Its Dock icon, or one of its windows: they all come to the front. */
+/* Its Dock icon: its windows all come to the front.  One window clicked, or
+   picked in the overview or with Alt-Tab, comes alone. */
 - (void) activated: (NSNotification *)n
 {
+  [self followActive];
+  /* The desktop has then raised that window itself. */
+  if ([self windowFor: ActiveWindow()] != nil)
+    {
+      return;
+    }
   if (!PanelOpen() && [order count] > 0)
     {
-      [self restack: order raise: YES];
+      [self restack: order raise: YES all: YES];
+    }
+}
+
+- (BlueWindow *) windowFor: (Window)w
+{
+  for (BlueWindow *window in [windows allValues])
+    {
+      if ((Window)(uintptr_t)[window windowRef] == w)
+        {
+          return window;
+        }
+    }
+  return nil;
+}
+
+/*
+ * The desktop can activate a window that is not the Mac's front one: tell the
+ * Mac.  Only a change counts, so that the Mac can still bring another window
+ * forward by itself.
+ */
+- (void) followActive
+{
+  Window now = ActiveWindow();
+
+  if (now == active)
+    {
+      return;
+    }
+  BlueWindow *picked = [self windowFor: now];
+  BOOL closed = activeOurs && [self windowFor: active] == nil;
+
+  active = now;
+  activeOurs = picked != nil;
+  /* When one of ours has closed, which comes next is the Mac's choice. */
+  if (!closed && picked != nil && !picked->floating
+      && !IsInFront(picked->address))
+    {
+      blueEmu->SelectWindow(picked->address, picked->layer);
     }
 }
 
@@ -367,6 +458,7 @@ BLUE_FILES_DROP_METHODS
   NSMutableArray *now = [NSMutableArray array];
   BOOL added = NO;
 
+  [self followActive];
   if (blueEmu->Serial() == serial)
     {
       return;
@@ -407,8 +499,9 @@ BLUE_FILES_DROP_METHODS
       NSNumber *key = @(list[i].address);
       NSRect frame = BlueHostFrame(NSMakeRect(list[i].x, list[i].y, w, h));
       BlueWindow *window = [windows objectForKey: key];
+      BOOL fresh = window == nil;
 
-      if (window == nil)
+      if (fresh)
         {
           window = [self newWindow: frame];
           window->address = list[i].address;
@@ -417,10 +510,20 @@ BLUE_FILES_DROP_METHODS
           added = YES;
         }
       window->contentTop = list[i].contentTop;
+      /* Palettes float above their documents and are not switched to. */
+      if (fresh || window->floating != list[i].floating)
+        {
+          SetListed(window, !list[i].floating);
+        }
       window->floating = list[i].floating;
       window->reported = frame;
       [window setTitle: [NSString stringWithCString: list[i].title
                                encoding: NSMacOSRomanStringEncoding] ?: @""];
+      /* The overview and Alt-Tab show it. */
+      if ([[window title] length] == 0)
+        {
+          [window setTitle: @"Untitled"];
+        }
       if (!window->dragged && !(settle && window->address == moved)
           && !NSEqualRects([window frame], frame))
         {
@@ -456,14 +559,58 @@ BLUE_FILES_DROP_METHODS
     }
   if (![now isEqual: order])
     {
-      [self restack: now raise: (added || [NSApp isActive]) && !PanelOpen()];
+      [self restack: now raise: (added || [NSApp isActive]) && !PanelOpen()
+                    all: NO];
       order = now;
     }
 }
 
+/*
+ * How many of "now", counted from the back, the screen already has in that
+ * order; only those in front of them need raising, and the rest keep their
+ * place among other applications' windows.
+ */
+- (NSUInteger) inOrder: (NSArray *)now below: (Window)dock
+{
+  Window root, parent, *children = NULL;
+  unsigned n = 0, next = 0;
+  NSUInteger kept = 0;
+
+  if (!XQueryTree(dpy, DefaultRootWindow(dpy), &root, &parent, &children, &n))
+    {
+      return 0;
+    }
+  for (NSNumber *address in [now reverseObjectEnumerator])
+    {
+      BlueWindow *window = [windows objectForKey: address];
+      Window w = window ? (Window)(uintptr_t)[window windowRef] : None;
+
+      if (w == None || ![window isVisible])
+        {
+          break;
+        }
+      /* Bottom first; one that has got above the Dock is out of place. */
+      while (next < n && children[next] != w && children[next] != dock)
+        {
+          next++;
+        }
+      if (next == n || children[next] != w)
+        {
+          break;
+        }
+      kept++;
+    }
+  if (children)
+    {
+      XFree(children);
+    }
+  return kept;
+}
+
 /* "now" is front to back.  Unless raising, only new windows are put on screen,
-   so that Gershwin's windows keep their place. */
-- (void) restack: (NSArray *)now raise: (BOOL)raise
+   so that Gershwin's windows keep their place; raising "all" brings every one
+   in front of them. */
+- (void) restack: (NSArray *)now raise: (BOOL)raise all: (BOOL)all
 {
   BlueWindow *key = nil;
 
@@ -474,9 +621,13 @@ BLUE_FILES_DROP_METHODS
   /* Back to front, each on top of the one before.  The server is asked
      directly: GNUstep leaves a window that is already on screen where it is. */
   Window dock = LowestDock(dpy);
+  NSUInteger kept = all ? 0 : [self inOrder: now below: dock];
+  NSUInteger behind = 0;
 
   for (NSNumber *address in [now reverseObjectEnumerator])
     {
+      BOOL stays = behind++ < kept;
+
       BlueWindow *window = [windows objectForKey: address];
 
       /* Activating may call back here with the order from before, which can
@@ -485,7 +636,7 @@ BLUE_FILES_DROP_METHODS
         {
           continue;
         }
-      if (raise || ![window isVisible])
+      if ((raise && !stays) || ![window isVisible])
         {
           [window orderFront: nil];
           RaiseBelowDock(dpy, (Window)(uintptr_t)[window windowRef], dock);
