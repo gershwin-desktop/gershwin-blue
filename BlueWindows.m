@@ -35,7 +35,7 @@ static NSTimeInterval settle;
 NSString * const BlueNativeFramesDefault = @"BlueNativeFrames";
 
 /* Where the Mac's WindowRecord keeps what the list of windows leaves out. */
-enum { WRGoAway = 0x70, WRZoom = 0x71, WRContRgn = 0x76 };
+enum { WRKind = 0x6c, WRGoAway = 0x70, WRZoom = 0x71, WRContRgn = 0x76 };
 
 /* The part of the Mac screen a window's content covers. */
 static BOOL ReadContent(uint32_t address, NSRect *content)
@@ -736,7 +736,7 @@ BLUE_FILES_DROP_METHODS
                   zoomable: (BOOL)zoomable
 {
   NSUInteger style = !framed ? NSBorderlessWindowMask
-    : NSTitledWindowMask | NSClosableWindowMask
+    : NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask
       | (zoomable ? NSResizableWindowMask : 0);
   BlueWindow *window = [[BlueWindow alloc] initWithContentRect: frame
     styleMask: style
@@ -907,10 +907,14 @@ BLUE_FILES_DROP_METHODS
           added = YES;
         }
       window->contentTop = list[i].contentTop;
-      /* Palettes float above their documents and are not switched to. */
+      /* Palettes float above their documents and are not switched to; nor
+         are dialogs without a close box, which belong to what asked. */
       if (!framed && (fresh || window->floating != list[i].floating))
         {
-          SetListed(window, !list[i].floating);
+          BOOL dialog = BlueGuestRead(list[i].address + WRKind, 2) == 2
+            && BlueGuestRead(list[i].address + WRGoAway, 1) == 0;
+
+          SetListed(window, !list[i].floating && !dialog);
         }
       window->floating = list[i].floating;
       window->hilited = list[i].hilited;
