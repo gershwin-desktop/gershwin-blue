@@ -233,7 +233,7 @@ static NSWindow *OpenPanel(void)
 @public
   uint32_t address, layer, version;
   int contentTop;
-  BOOL floating;
+  BOOL floating, hilited;
   BOOL dragged;    /* the button is down in it, so it stays where it is put */
   NSRect reported; /* where the Mac last said it is */
 
@@ -244,6 +244,7 @@ static NSWindow *OpenPanel(void)
   NSRect seen;           /* where the window manager then put it */
   NSTimeInterval setAt;  /* when it was last placed; 0 once that is over */
   BOOL adjusting;        /* being moved or resized by its frame */
+  BOOL fitted;           /* asked once to fit where it can be shown */
   NSTimeInterval closing; /* when its close button was pressed */
   NSTimeInterval made;    /* when this one was made */
 }
@@ -836,6 +837,7 @@ BLUE_FILES_DROP_METHODS
           SetListed(window, !list[i].floating);
         }
       window->floating = list[i].floating;
+      window->hilited = list[i].hilited;
       window->reported = frame;
       [window setTitle: [NSString stringWithCString: list[i].title
                                encoding: NSMacOSRomanStringEncoding] ?: @""];
@@ -947,6 +949,7 @@ BLUE_FILES_DROP_METHODS
       if (!held)
         {
           window->adjusting = NO;
+          window->fitted = NO;
           NSRect was = window->seen;
 
           [asks addObject: ^{ Follow(window, was, have); }];
@@ -981,6 +984,17 @@ BLUE_FILES_DROP_METHODS
          the Mac has it: asking the Mac to follow can go round for ever. */
       window->setAt = 0;
       window->seen = have;
+      /* One too big to be shown whole is made to fit, so that its scroll
+         bars can be reached.  Once: the Mac may refuse. */
+      if (window->zoomable && !window->fitted && window->hilited
+          && (NSWidth(have) < NSWidth(want) || NSHeight(have) < NSHeight(want)))
+        {
+          NSRect room = NSMakeRect(NSMinX(want), NSMaxY(want) - NSHeight(have),
+                                   NSWidth(have), NSHeight(have));
+
+          window->fitted = YES;
+          [asks addObject: ^{ Follow(window, want, room); }];
+        }
     }
   else if (!NSEqualRects(have, window->seen))
     {
@@ -991,6 +1005,7 @@ BLUE_FILES_DROP_METHODS
       else if (window->zoomable && !NSEqualSizes(have.size, window->seen.size))
         {
           /* The frame's zoom button; the Mac has its own idea of the size. */
+          window->fitted = NO;
           [asks addObject: ^{ ClickTitleBox(window, YES); }];
           window->seen = have;
           window->wanted = NSZeroRect;
