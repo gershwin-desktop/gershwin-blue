@@ -99,7 +99,7 @@ NSString * const BlueMenuBarGershwin = @"native";
   [library setTitle: @"Library..."];
   [library setTarget: self];
   [library setAction: @selector(library:)];
-  if ([_delegate hasDrives])
+  if (![_delegate waiting] && [_delegate hasDrives])
     {
       [[window contentView] addSubview: library];
     }
@@ -117,7 +117,10 @@ NSString * const BlueMenuBarGershwin = @"native";
   [suspend setTitle: @"Suspend"];
   [suspend setTarget: self];
   [suspend setAction: @selector(suspend:)];
-  [[window contentView] addSubview: suspend];
+  if (![_delegate waiting])
+    {
+      [[window contentView] addSubview: suspend];
+    }
 
   /* With the Mac OS menu bar on screen there is no Gershwin menu to quit. */
   NSButton *quit = [[NSButton alloc] initWithFrame: NSMakeRect(220, 16, 100, 24)];
@@ -127,9 +130,11 @@ NSString * const BlueMenuBarGershwin = @"native";
   [[window contentView] addSubview: quit];
   NSButton *screen = [[NSButton alloc]
                        initWithFrame: NSMakeRect(20, 16, 180, 24)];
-  [screen setTitle: @"Show Blue Environment"];
+  [screen setTitle: [_delegate waiting] ? @"Start Blue Environment"
+                                        : @"Show Blue Environment"];
   [screen setTarget: self];
-  [screen setAction: @selector(screen:)];
+  [screen setAction: [_delegate waiting] ? @selector(start:)
+                                         : @selector(screen:)];
   [[window contentView] addSubview: screen];
   [window center];
 }
@@ -146,6 +151,17 @@ NSString * const BlueMenuBarGershwin = @"native";
   [window makeKeyAndOrderFront: nil];
 }
 
+- (void) close
+{
+  [window close];
+  window = nil;
+}
+
+- (void) start: (id)sender
+{
+  [_delegate start];
+}
+
 - (void) showingMenuBar: (NSString *)kind
 {
   [choice selectItemAtIndex: [kind isEqualToString: BlueMenuBarGershwin] ? 1 : 0];
@@ -155,6 +171,9 @@ NSString * const BlueMenuBarGershwin = @"native";
 {
   [[NSUserDefaults standardUserDefaults] setObject: [sender titleOfSelectedItem]
                                             forKey: BlueBackendDefault];
+  /* The systems listed are those of the backend that is loaded. */
+  [system setEnabled: [[sender titleOfSelectedItem]
+                        isEqualToString: [[_delegate backend] name]]];
 }
 
 - (void) system: (id)sender

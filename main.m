@@ -20,13 +20,34 @@
 #import "BlueStartup.h"
 #import "BlueWindows.h"
 
+#include <X11/Xlib.h>
 #include <signal.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 /* Written only when a menu bar is chosen by hand.  "BlueMenuBar", which
    earlier builds wrote at every start, is not read. */
 static NSString * const BlueMenuBarDefault = @"BlueMenuStyle";
 static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
+/* Set when Blue starts itself again to start the environment. */
+static NSString * const BlueStartNow = @"BLUE_START_NOW";
+
+static BOOL ShiftHeld(void)
+{
+  Display *display = XOpenDisplay(NULL);
+  Window root, child;
+  int rootX, rootY, x, y;
+  unsigned mask = 0;
+
+  if (display == NULL)
+    {
+      return NO;
+    }
+  XQueryPointer(display, DefaultRootWindow(display), &root, &child,
+                &rootX, &rootY, &x, &y, &mask);
+  XCloseDisplay(display);
+  return (mask & ShiftMask) != 0;
+}
 
 @interface BlueController : NSObject <BluePreferencesDelegate>
 @end
@@ -47,6 +68,9 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   BlueMedia *media;
   BlueLibrary *library;
   BOOL ready;
+  /* Started with Shift held: Preferences only, until "Start" there. */
+  BOOL waiting;
+  NSString *loadedSystem;
 }
 
 - (void) showMenuBar: (NSString *)newKind
@@ -75,7 +99,10 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   [[NSUserDefaults standardUserDefaults] setObject: newKind
                                             forKey: BlueMenuBarDefault];
   [[NSUserDefaults standardUserDefaults] synchronize];
-  [self showMenuBar: newKind];
+  if (!waiting)
+    {
+      [self showMenuBar: newKind];
+    }
 }
 
 - (void) useGershwinMenuBar: (id)sender
@@ -113,7 +140,7 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
 
   [blue addItemWithTitle: @"Preferences..."
                   action: @selector(showPreferences:) keyEquivalent: @","];
-  if ([self hasDrives])
+  if (!waiting && [self hasDrives])
     {
       [blue addItemWithTitle: @"Disks and CDs..."
                       action: @selector(showLibrary:) keyEquivalent: @""];
@@ -134,6 +161,19 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
     {
       [preferences show: kind];
     }
+  else if (waiting)
+    {
+      NSString *stored = [[NSUserDefaults standardUserDefaults]
+                           stringForKey: BlueMenuBarDefault];
+
+      [preferences show: [stored isEqualToString: BlueMenuBarMacOS]
+                           ? BlueMenuBarMacOS : BlueMenuBarGershwin];
+    }
+}
+
+- (BOOL) waiting
+{
+  return waiting;
 }
 
 - (void) showLibrary: (id)sender
@@ -228,6 +268,9 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   if ((self = [super init]))
     {
       backend = loaded;
+      loadedSystem = BlueBackendSystem(loaded);
+      waiting = getenv([BlueStartNow UTF8String]) == NULL && ShiftHeld();
+      unsetenv([BlueStartNow UTF8String]);
     }
   return self;
 }
@@ -260,6 +303,10 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
    screen window, which GNUstep may not count yet. */
 - (BOOL) applicationShouldTerminateAfterLastWindowClosed: (NSApplication *)app
 {
+  if (waiting)
+    {
+      return YES;
+    }
   return [self wholeScreen] && ![screenWindow isVisible];
 }
 
@@ -363,7 +410,66 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
 {
   preferences = [[BluePreferences alloc] init];
   [preferences setDelegate: self];
+  if (waiting)
+    {
+      [self ownMenu];
+      [self showPreferences: nil];
+    }
+  else
+    {
+      [self setUp];
+    }
+}
 
+/*
+ * Another Blue takes over once this one has gone: it cannot be run again in
+ * this process, which the system already knows under Blue's name.
+ */
+- (void) startAgain
+{
+  NSTask *task = [[NSTask alloc] init];
+  NSMutableDictionary *environment
+    = [[[NSProcessInfo processInfo] environment] mutableCopy];
+  NSArray *arguments = [[NSProcessInfo processInfo] arguments];
+
+  [environment setObject: @"1" forKey: BlueStartNow];
+  [task setEnvironment: environment];
+  [task setLaunchPath: @"/bin/sh"];
+  [task setArguments: [@[ @"-c",
+      @"while kill -0 \"$0\" 2>/dev/null; do sleep 0.2; done; exec \"$@\"",
+      [NSString stringWithFormat: @"%d", getpid()],
+      [[NSBundle mainBundle] executablePath] ]
+    arrayByAddingObjectsFromArray:
+      [arguments subarrayWithRange: NSMakeRange(1, [arguments count] - 1)]]];
+  [[NSUserDefaults standardUserDefaults] synchronize];
+  [task launch];
+  [NSApp terminate: nil];
+}
+
+/* "Start" in Preferences. */
+- (void) start
+{
+  NSString *chosen = [[NSUserDefaults standardUserDefaults]
+                       stringForKey: BlueBackendDefault];
+  NSString *system = BlueBackendSystem(backend);
+
+  /* One backend can be loaded in a run, and it is told its system then:
+     for another of either, Blue starts again. */
+  if (([BlueBackendNames() containsObject: chosen]
+       && ![chosen isEqualToString: [backend name]])
+      || (system != loadedSystem && ![system isEqualToString: loadedSystem]))
+    {
+      [self startAgain];
+      return;
+    }
+  waiting = NO;
+  [preferences close];
+  [self setUp];
+}
+
+/* Downloads what is missing, then starts the environment. */
+- (void) setUp
+{
   download = [[BlueDownload alloc] initWithFolder: [self folder]
                                             items: [backend downloads]];
   startup = [[BlueStartup alloc] initWithTarget: self

@@ -95,6 +95,10 @@ desktop instead. The "Gershwin Menu" button in that bar, or
 Control-Command-M, goes back. A secondary click on that bar shows Preferences,
 which can also suspend the environment. The choice is kept for the next start.
 
+Hold Shift while Blue starts to get Preferences alone, for example to choose
+another backend or system first. **Start Blue Environment** there starts
+it.
+
 With a UI scale factor (`GSScaleFactor`), windows, menus and the pointer are
 larger by it and the guest's screen is that much smaller, at least 640x480.
 The factor is read when Blue starts.

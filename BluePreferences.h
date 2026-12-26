@@ -18,6 +18,9 @@ extern NSString * const BlueMenuBarGershwin; /* "native" */
 - (BOOL) hasDrives;
 - (BOOL) wholeScreen;
 - (id<BlueBackend>) backend;
+/* The environment has not been started, and only -start does. */
+- (BOOL) waiting;
+- (void) start;
 @end
 
 @interface BluePreferences : NSObject
@@ -25,4 +28,6 @@ extern NSString * const BlueMenuBarGershwin; /* "native" */
 /* The menu bar was switched, from here or elsewhere. */
 - (void) showingMenuBar: (NSString *)kind;
 - (void) show: (NSString *)kind;
+/* Closes it; the next -show: builds it anew. */
+- (void) close;
 @end
