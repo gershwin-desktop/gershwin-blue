@@ -192,6 +192,12 @@ typedef struct
   return nil;
 }
 
+/* Previous's NFS server keeps to BlueReach.h (patches/). */
+- (BOOL) sharesRoot
+{
+  return YES;
+}
+
 /* The screen is worth seeing from the start: it shows the machine booting. */
 - (BOOL) booted
 {

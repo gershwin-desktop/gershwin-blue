@@ -1,0 +1,85 @@
+diff --git a/src/slirp/rpc/nfs.c b/src/slirp/rpc/nfs.c
+index 08954ea..e090e90 100755
+--- a/src/slirp/rpc/nfs.c
++++ b/src/slirp/rpc/nfs.c
+@@ -293,6 +293,8 @@ static void set_sattr(struct ft_t* ft, struct path_t* path, struct sattr_t* satt
+     if (valid16(sattr->rdev))
+         new.rdev = sattr->rdev;
+     
++#ifndef BLUE_LIBRARY
++    /* The guest's clock is not the host's: files keep the host's dates. */
+     if (valid32(sattr->atime.sec) || valid32(sattr->mtime.sec)) {
+         struct timeval times[2];
+         struct timeval now;
+@@ -303,6 +305,7 @@ static void set_sattr(struct ft_t* ft, struct path_t* path, struct sattr_t* satt
+         times[1].tv_usec = valid32(sattr->mtime.usec) ? sattr->mtime.usec : now.tv_usec;
+         vfs_utimes(path, times);
+     }
++#endif
+     ft_set_sattr(ft, path, &new);
+ }
+ 
+@@ -727,6 +730,19 @@ static int proc_readdir(struct rpc_t* rpc) {
+                 cookie++;
+                 continue;
+             }
++#ifdef BLUE_LIBRARY
++            /* Nor is what may not be touched listed. */
++            if (strcmp(fileinfo->d_name, ".") && strcmp(fileinfo->d_name, "..")) {
++                struct path_t entry;
++                vfscpy(entry.vfs, path.vfs, sizeof(entry.vfs));
++                vfs_join(entry.vfs, fileinfo->d_name, sizeof(entry.vfs));
++                vfs_to_host_path(rpc->ft->vfs, &entry);
++                if (strcmp(entry.host, VFS_UNREACHABLE) == 0) {
++                    cookie++;
++                    continue;
++                }
++            }
++#endif
+             namelen = (namelen + 3) & ~3;    /* must match xdr_write_string() */
+             if (count < 4 * 4 + namelen + 4) {  /* includes final valid false */
+                 eof = 0;
+diff --git a/src/slirp/rpc/vfs.c b/src/slirp/rpc/vfs.c
+index b594925..c47df97 100755
+--- a/src/slirp/rpc/vfs.c
++++ b/src/slirp/rpc/vfs.c
+@@ -50,6 +50,9 @@
+ #endif
+ 
+ #include "vfs.h"
++#ifdef BLUE_LIBRARY
++#include "../../blue/BlueReach.h"
++#endif
+ 
+ #ifdef _WIN32
+ #define HOST_SEPARATOR "\\"
+@@ -272,7 +275,17 @@ size_t vfs_to_host_path(struct vfs_t* vfs, struct path_t* path) {
+     vfscat(vfs_path, path_relative(path->vfs, vfs->base_path.vfs), sizeof(vfs_path));
+     vfs_path_canonicalize(vfs_path);
+     
++#ifdef BLUE_LIBRARY
++    /* What the guest may not touch becomes a path at which nothing is or can
++     be made (Blue's BlueReach.h). */
++    size_t length = make_host_path(vfs->base_path.host, vfs_path, path->host);
++    if (length < sizeof(path->host) && !BlueReachable(vfs->base_path.host, path->host)) {
++        length = vfscpy(path->host, VFS_UNREACHABLE, sizeof(path->host));
++    }
++    return length;
++#else
+     return make_host_path(vfs->base_path.host, vfs_path, path->host);
++#endif
+ }
+ 
+ static size_t make_vfs_path(const char* vfs_base, char* host_path, char* vfs_path, int relative) {
+diff --git a/src/slirp/rpc/vfs.h b/src/slirp/rpc/vfs.h
+index 35c00e7..ac0452c 100755
+--- a/src/slirp/rpc/vfs.h
++++ b/src/slirp/rpc/vfs.h
+@@ -31,6 +31,7 @@ struct statvfs
+ #endif
+ 
+ #define DEFAULT_PERM 0755
++#define VFS_UNREACHABLE "/dev/null/unreachable"
+ #define FATTR_INVALID ~0
+ 
+ struct timeval_t {

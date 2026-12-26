@@ -45,7 +45,8 @@ for p in "$top"/patches/*.patch; do
     }
 done
 mkdir "$out/tree/src/blue"
-cp "$top"/Emulator/*.c "$common"/BlueEmu.h "$common"/BlueEmuAPI.cpp "$out/tree/src/blue/"
+cp "$top"/Emulator/*.c "$common"/BlueEmu.h "$common"/BlueEmuAPI.cpp \
+    "$common"/BlueReach.h "$out/tree/src/blue/"
 
 flags="-fPIC -DBLUE_LIBRARY"
 say "configuring"
