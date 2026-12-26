@@ -11,6 +11,14 @@
 extern NSString * const BlueMenuBarMacOS;    /* "overlay" */
 extern NSString * const BlueMenuBarGershwin; /* "native" */
 
+/*
+ * A pop-up button for Blue's floating windows.  The window manager can keep a
+ * floating window above the list, so the window is an ordinary one while the
+ * list is opened.
+ */
+@interface BluePopUp : NSPopUpButton
+@end
+
 @protocol BluePreferencesDelegate <NSObject>
 - (void) useMenuBar: (NSString *)kind;
 - (void) showScreen;

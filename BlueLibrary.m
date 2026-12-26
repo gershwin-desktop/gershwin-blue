@@ -5,6 +5,7 @@
  */
 
 #import "BlueLibrary.h"
+#import "BluePreferences.h"
 
 #import "BlueBackends.h"
 #import "BlueCollections.h"
@@ -144,7 +145,7 @@ void BlueLibraryOpenVolume(NSString *name)
   [window setLevel: NSFloatingWindowLevel];
   NSView *view = [window contentView];
 
-  source = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(20, 416, 370, 22)
+  source = [[BluePopUp alloc] initWithFrame: NSMakeRect(20, 416, 370, 22)
                                       pullsDown: NO];
   [source addItemsWithTitles: @[ @"Infinite Mac",
     @"Shareware CDs on archive.org", @"Garden collections on archive.org" ]];

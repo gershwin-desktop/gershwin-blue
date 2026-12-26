@@ -16,14 +16,31 @@
 NSString * const BlueMenuBarMacOS = @"overlay";
 NSString * const BlueMenuBarGershwin = @"native";
 
-/*
- * A pop-up button whose list is seen: the window manager keeps a floating
- * window above the list, so the window is an ordinary one while it is open.
- */
-@interface BluePopUp : NSPopUpButton
-@end
-
 @implementation BluePopUp
+/* A list that a click left open does not go away with its window by itself. */
+- (void) viewDidMoveToWindow
+{
+  [super viewDidMoveToWindow];
+  [[NSNotificationCenter defaultCenter] removeObserver: self
+    name: NSWindowWillCloseNotification object: nil];
+  if ([self window] != nil)
+    {
+      [[NSNotificationCenter defaultCenter] addObserver: self
+        selector: @selector(dismiss:) name: NSWindowWillCloseNotification
+        object: [self window]];
+    }
+}
+
+- (void) dismiss: (NSNotification *)note
+{
+  [[self cell] dismissPopUp];
+}
+
+- (void) dealloc
+{
+  [[NSNotificationCenter defaultCenter] removeObserver: self];
+}
+
 - (void) mouseDown: (NSEvent *)event
 {
   NSInteger level = [[self window] level];
