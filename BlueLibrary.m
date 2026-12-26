@@ -576,7 +576,7 @@ static void CommandKey(int code)
     }
   __weak BlueLibrary *weakSelf = self;
   [collections disks: item caches: [media caches]
-    shared: BlueFilesSharedFolder()
+    shared: BlueFilesImportFolder()
     done: ^(NSArray *disks, NSString *note, NSString *failed) {
       [weakSelf disks: disks of: item note: note error: failed];
     }];

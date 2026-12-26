@@ -50,6 +50,9 @@
 /* It adds the "drives" it is given, so disks can be put into them.  Without
    this the library is not offered. */
 - (BOOL) hasDrives;
+/* It shows all of "/" as BlueReach.h allows, so may be given that to share.
+   Without this it gets ~/Shared instead. */
+- (BOOL) sharesRoot;
 /* The names of the guest systems it can start, the default first.
    Preferences offers them when there are two or more. */
 - (NSArray *) systems;

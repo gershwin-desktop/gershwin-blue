@@ -70,6 +70,15 @@ one window, with its own menus. Such a backend needs only `Start`, `Running`,
 `Screen` returns the latest frame between `Lock` and `Unlock`, and
 `-booted` can answer `YES` as soon as there is one.
 
+## Shared files
+
+`shared` is the folder `-startInFolder:...` is given.  An emulator of the
+Basilisk II family shows it with `Common/BlueExtfs.cpp` in place of its
+`extfs_unix.cpp`.  `Common/BlueMacName.h` says what a host file is called in
+the guest, and `Common/BlueReach.h` what may be touched; use both, and only
+then answer `YES` to `-sharesRoot` to be given all of "/".  Without it the
+backend is given `~/Shared`.
+
 ## Disks and CDs
 
 `-startInFolder:shared:drives:screen:` is given the paths of removable drives.

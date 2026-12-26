@@ -59,7 +59,14 @@ If the system ROM or disk image are missing from
 third-party web archive. Neither is part of this repository.
 
 - Each window in the environment is a window of its own.
-- Files in `~/Blue Environment Shared` appear in the environment. Opening a
+- Your files are in the environment, on a volume called Gershwin, and are
+  opened and saved where they are. It shows the home folder and the other
+  places people keep things, not the system's folders, and never devices. The
+  environment's desktop is `~/Desktop`; its Trash is its own. Programs in the
+  environment can change or delete anything you can in those places. To share
+  one folder only: `defaults write Blue BlueSharedFolder /some/folder`. With
+  SheepRazor and BasiliskII; the other backends do not have this yet.
+  Opening a
   file with Blue, or dropping it on one of its windows, opens it there.
 - The text clipboard is shared, sound plays through ALSA, and the environment
   has network access.

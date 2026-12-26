@@ -13,7 +13,7 @@ The guest is one screen of 1120x832 in one window, with its own menus. There
 are no separate windows, no menus in Gershwin's menu bar, no shared clipboard,
 no opening of files or dropping them on the guest, and no disk and CD library.
 
-- Files in `~/Blue Environment Shared` are under `/Net/nfs` in the guest.
+- Files in `~/Shared` are under `/Net/nfs` in the guest.
 - The guest's pointer follows yours over its window.
 - There is one mouse button.
 - Blue asks before it downloads a ROM and a disk for the chosen system. The

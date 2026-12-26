@@ -138,6 +138,11 @@ enum { ReturnKey = 36, PowerKey = 127 };
   return @[ rom, disk ];
 }
 
+- (BOOL) sharesRoot
+{
+  return YES;
+}
+
 - (BOOL) hasDrives
 {
   return YES;
@@ -160,11 +165,12 @@ enum { ReturnKey = 36, PowerKey = 127 };
   [[NSFileManager defaultManager] createDirectoryAtPath: vm
     withIntermediateDirectories: YES attributes: nil error: NULL];
   NSString *prefs = [NSString stringWithFormat:
-    @"rom %@\ndisk %@\nextfs %@\nramsize 134217728\nscreen win/%d/%d\n"
+    @"rom %@\ndisk %@\nextfs %@\nextfsname %@\nramsize 134217728\nscreen win/%d/%d\n"
     @"ether slirp\nnogui true\nnocdrom true\n",
     [folder stringByAppendingPathComponent: [self rom]],
     [folder stringByAppendingPathComponent: chosen.file],
-    shared, (int)screen.width, (int)screen.height];
+    shared, [shared isEqualToString: @"/"] ? @"Gershwin" : [shared lastPathComponent],
+    (int)screen.width, (int)screen.height];
   for (NSString *drive in drives)
     {
       prefs = [prefs stringByAppendingFormat: @"disk %@\n", drive];

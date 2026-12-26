@@ -377,6 +377,8 @@ static BOOL ShiftHeld(void)
         }
     }
 
+  BlueFilesAllowRoot([backend respondsToSelector: @selector(sharesRoot)]
+                       && [backend sharesRoot]);
   NSString *error = [backend startInFolder: [self folder]
                                     shared: BlueFilesSharedFolder()
                                     drives: [media drives]

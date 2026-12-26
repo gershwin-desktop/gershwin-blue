@@ -66,6 +66,11 @@ enum { ReturnKey = 36, PowerKey = 127 };
   return YES;
 }
 
+- (BOOL) sharesRoot
+{
+  return YES;
+}
+
 - (BOOL) hasDrives
 {
   return YES;

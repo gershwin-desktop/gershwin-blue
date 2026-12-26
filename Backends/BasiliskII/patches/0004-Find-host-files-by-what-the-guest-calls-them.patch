@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: probonopd <probonopd@users.noreply.github.com>
+Subject: [PATCH] Find host files by what the guest calls them
+
+A name may be longer than the guest's 31 bytes, or have a character
+MacRoman lacks; BlueExtfs.cpp finds the file it stands for.
+---
+diff --git a/BasiliskII/src/extfs.cpp b/BasiliskII/src/extfs.cpp
+index da2627d..fd92ff7 100644
+--- a/BasiliskII/src/extfs.cpp
++++ b/BasiliskII/src/extfs.cpp
+@@ -60,6 +60,11 @@
+ #include "user_strings.h"
+ #include "extfs.h"
+ #include "extfs_defs.h"
++#ifdef BLUE_LIBRARY
++extern const char *extfs_host_name(const char *folder, const char *guest_name);
++extern void extfs_append(char *path, const char *name);
++extern bool extfs_listed(const char *folder, const char *name);
++#endif
+ 
+ #ifdef WIN32
+ # include "posix_emu.h"
+@@ -273,6 +278,10 @@ static FSItem *find_fsitem(const char *name, FSItem *parent)
+  *  Find FSItem for given guest_name and parent, construct new FSItem if not found
+  */
+ 
++#ifdef BLUE_LIBRARY
++static const char *host_name_in(FSItem *parent, const char *guest_name);
++#endif
++
+ static FSItem *find_fsitem_guest(const char *guest_name, FSItem *parent)
+ {
+ 	FSItem *p = first_fs_item;
+@@ -283,7 +292,12 @@ static FSItem *find_fsitem_guest(const char *guest_name, FSItem *parent)
+ 	}
+ 
+ 	// Not found, construct new FSItem
++#ifdef BLUE_LIBRARY
++	// The host's name may be longer or spelled differently
++	return create_fsitem(host_name_in(parent, guest_name), guest_name, parent);
++#else
+ 	return create_fsitem(macroman_to_host_encoding(guest_name), guest_name, parent);
++#endif
+ }
+ 
+ static void retire_fsitem(FSItem *p)
+@@ -322,7 +336,11 @@ static char full_path[MAX_PATH_LENGTH];
+ 
+ static void add_path_comp(const char *s)
+ {
++#ifdef BLUE_LIBRARY
++	extfs_append(full_path, s);
++#else
+ 	add_path_component(full_path, s);
++#endif
+ }
+ 
+ static void get_path_for_fsitem(FSItem *p)
+@@ -339,6 +357,19 @@ static void get_path_for_fsitem(FSItem *p)
+ }
+ 
+ 
++#ifdef BLUE_LIBRARY
++static const char *host_name_in(FSItem *parent, const char *guest_name)
++{
++	char saved_path[MAX_PATH_LENGTH];
++	memcpy(saved_path, full_path, sizeof(saved_path));
++	get_path_for_fsitem(parent);
++	const char *name = extfs_host_name(full_path, guest_name);
++	memcpy(full_path, saved_path, sizeof(full_path));
++	return name;
++}
++#endif
++
++
+ /*
+  *  Exchange parent CNIDs in all FSItems
+  */
+@@ -1356,7 +1387,11 @@ read_next_de:
+ 				closedir(d);
+ 				return fnfErr;
+ 			}
++#ifdef BLUE_LIBRARY
++			if (!extfs_listed(full_path, de->d_name))
++#else
+ 			if (de->d_name[0] == '.')
++#endif
+ 				goto read_next_de;	// Suppress names beginning with '.' (MacOS could interpret these as driver names)
+ 			//!! suppress directories
+ 		}
+@@ -1482,7 +1517,11 @@ read_next_de:
+ 				closedir(d);
+ 				return fnfErr;
+ 			}
++#ifdef BLUE_LIBRARY
++			if (!extfs_listed(full_path, de->d_name))
++#else
+ 			if (de->d_name[0] == '.')
++#endif
+ 				goto read_next_de;	// Suppress names beginning with '.' (MacOS could interpret these as driver names)
+ 		}
+ 		add_path_comp(de->d_name);
+@@ -1544,7 +1583,11 @@ read_next_de:
+ 					de = readdir(d);
+ 					if (de == NULL)
+ 						break;
++#ifdef BLUE_LIBRARY
++					if (!extfs_listed(full_path, de->d_name))
++#else
+ 					if (de->d_name[0] == '.')
++#endif
+ 						continue;	// Suppress names beginning with '.'
+ 					count++;
+ 				}

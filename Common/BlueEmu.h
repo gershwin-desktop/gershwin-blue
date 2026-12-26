@@ -60,7 +60,7 @@ void BlueEmuKey(int macKeyCode, int down);
 /* Asks Mac OS to bring a window, and its application, to the front. */
 void BlueEmuSelectWindow(uint32_t address, uint32_t layer);
 /* Asks the Finder to open a file, named as a Mac path such as
-   "Blue Environment Shared:ResEdit:ResEdit". */
+   "Shared:ResEdit:ResEdit". */
 void BlueEmuOpen(const char *macPath);
 
 /* The guest's text clipboard: MacRoman, lines ending in CR. */

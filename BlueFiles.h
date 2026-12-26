@@ -6,10 +6,17 @@
 
 #import <AppKit/AppKit.h>
 
-/* The host folder that the environment shows as a volume, made if missing.
-   The "BlueSharedFolder" default overrides it; the emulator's "extfs"
-   setting must name the same folder. */
+/* The host folder that the environment shows as a volume: "/", of which it
+   sees what Common/BlueReach.h allows, unless the "BlueSharedFolder" default
+   names another.  A backend that cannot keep to that (BlueFilesAllowRoot()
+   not called with YES) has ~/Shared in place of "/".  The emulator's "extfs" setting must name the same folder,
+   and BlueFilesVolumeName() is what the volume is called. */
 NSString *BlueFilesSharedFolder(void);
+NSString *BlueFilesVolumeName(void);
+void BlueFilesAllowRoot(BOOL allow);
+/* Where files for the environment are put when they have no place of their
+   own: the shared folder, or ~/Shared when that is "/". */
+NSString *BlueFilesImportFolder(void);
 
 /* Opens a program, document or folder in the environment.  Something from
    outside the shared folder is copied into it first, with its resource fork

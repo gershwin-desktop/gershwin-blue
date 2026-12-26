@@ -5,35 +5,23 @@
  */
 
 /*
- * The guest sees the shared folder through SheepRazor's extfs, where the
- * Finder information of "name" is in .finf/name and its resource fork in
- * .rsrc/name, names are cut to 31 bytes and are passed on byte for byte.
+ * The guest sees the shared folder through extfs (Common/BlueExtfs.cpp),
+ * where the Finder information of "name" is in its extended attribute or in
+ * .finf/name, its resource fork is in .rsrc/name, and it is called what
+ * BlueMacName() makes of its name.
  */
 
 #import "BlueFiles.h"
 #import "BlueBackends.h"
+#include "Common/BlueMacName.h"
+#include "Common/BlueReach.h"
 
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <sys/xattr.h>
 
-enum { MacNameMax = 31, MacPathMax = 255, ItemMax = 20000 };
+enum { MacPathMax = 255, ItemMax = 20000 };
 static const unsigned long long ByteMax = 2ULL << 30;
-
-NSString *BlueFilesSharedFolder(void)
-{
-  NSString *folder = [[NSUserDefaults standardUserDefaults]
-                       stringForKey: @"BlueSharedFolder"];
-
-  if ([folder length] == 0)
-    {
-      folder = [NSHomeDirectory()
-                 stringByAppendingPathComponent: @"Blue Environment Shared"];
-    }
-  [[NSFileManager defaultManager] createDirectoryAtPath: folder
-    withIntermediateDirectories: YES attributes: nil error: NULL];
-  return folder;
-}
 
 /* The path with no symbolic links in it, nil when there is nothing there. */
 static NSString *Resolved(NSString *path)
@@ -48,6 +36,56 @@ static NSString *Resolved(NSString *path)
       free(real);
     }
   return result;
+}
+
+static BOOL rootAllowed;
+
+void BlueFilesAllowRoot(BOOL allow)
+{
+  rootAllowed = allow;
+}
+
+/* ~/Shared, made if missing. */
+static NSString *HomeShared(void)
+{
+  NSString *folder = [NSHomeDirectory()
+                       stringByAppendingPathComponent: @"Shared"];
+
+  [[NSFileManager defaultManager] createDirectoryAtPath: folder
+    withIntermediateDirectories: YES attributes: nil error: NULL];
+  return folder;
+}
+
+NSString *BlueFilesSharedFolder(void)
+{
+  NSString *folder = [[NSUserDefaults standardUserDefaults]
+                       stringForKey: @"BlueSharedFolder"];
+
+  if ([folder length] == 0)
+    {
+      folder = @"/";
+    }
+  if ([folder isEqualToString: @"/"])
+    {
+      return rootAllowed ? folder : HomeShared();
+    }
+  [[NSFileManager defaultManager] createDirectoryAtPath: folder
+    withIntermediateDirectories: YES attributes: nil error: NULL];
+  return folder;
+}
+
+NSString *BlueFilesVolumeName(void)
+{
+  NSString *folder = BlueFilesSharedFolder();
+
+  return [folder isEqualToString: @"/"] ? @"Gershwin" : [folder lastPathComponent];
+}
+
+NSString *BlueFilesImportFolder(void)
+{
+  NSString *folder = BlueFilesSharedFolder();
+
+  return [folder isEqualToString: @"/"] ? HomeShared() : folder;
 }
 
 static BOOL IsFolder(NSString *path)
@@ -174,7 +212,10 @@ static BOOL GiveMetadata(NSString *from, NSString *to)
     {
       NSString *helper = Helper(to, kinds[i]);
 
-      if (data[i] == nil || [files fileExistsAtPath: helper])
+      /* In place, extfs reads the attribute itself. */
+      if (data[i] == nil || [files fileExistsAtPath: helper]
+          || (i == 0 && [from isEqualToString: to]
+              && Attribute(from, "user.com.apple.FinderInfo") != nil))
         {
           continue;
         }
@@ -204,49 +245,18 @@ static NSArray *Items(NSString *folder)
   return items;
 }
 
-/* What the guest calls a file from elsewhere: ASCII, since it would read
-   other UTF-8 as MacRoman, without colons, and short enough. */
-static NSString *MacName(NSString *name, NSString *suffix)
+/* A name in the shared folder for "name", with "suffix" before its
+   extension. */
+static NSString *Numbered(NSString *name, NSString *suffix)
 {
-  NSString *plain = [name decomposedStringWithCanonicalMapping];
-  NSMutableString *out = [NSMutableString string];
+  NSString *extension = [name pathExtension];
 
-  for (NSUInteger i = 0; i < [plain length]; i++)
+  if ([suffix length] == 0 || [extension length] == 0)
     {
-      unichar c = [plain characterAtIndex: i];
-
-      if (c >= 0x300 && c < 0x370)
-        {
-          continue;                         /* An accent */
-        }
-      if (c == ':' || c == '/')
-        {
-          c = '-';
-        }
-      else if (c < 32 || c > 126)
-        {
-          c = '_';
-        }
-      [out appendFormat: @"%C", c];
+      return [name stringByAppendingString: suffix];
     }
-  if ([out hasPrefix: @"."])
-    {
-      [out replaceCharactersInRange: NSMakeRange(0, 1) withString: @"_"];
-    }
-  /* extfs knows file types by lower case extensions.  "Version 4.0 Pack"
-     has none. */
-  NSString *extension = [out pathExtension];
-  BOOL has = [extension length] > 0 && [extension length] < 6
-    && [extension rangeOfString: @" "].location == NSNotFound;
-  NSString *stem = has ? [out stringByDeletingPathExtension] : out;
-  extension = has
-    ? [@"." stringByAppendingString: [extension lowercaseString]] : @"";
-  NSUInteger room = MacNameMax - [suffix length] - [extension length];
-  if ([stem length] > room)
-    {
-      stem = [stem substringToIndex: room];
-    }
-  return [NSString stringWithFormat: @"%@%@%@", stem, suffix, extension];
+  return [NSString stringWithFormat: @"%@%@.%@",
+    [name stringByDeletingPathExtension], suffix, extension];
 }
 
 /* Whether a copy made earlier still is what it was copied from. */
@@ -267,7 +277,7 @@ static BOOL SameItem(NSString *from, NSString *to)
       for (NSString *name in items)
         {
           if (!SameItem([from stringByAppendingPathComponent: name],
-                [to stringByAppendingPathComponent: MacName(name, @"")]))
+                [to stringByAppendingPathComponent: name]))
             {
               return NO;
             }
@@ -343,13 +353,8 @@ static BOOL CopyItem(NSString *from, NSString *to)
             {
               continue;
             }
-          NSString *target = [to stringByAppendingPathComponent:
-                                   MacName(name, @"")];
-          for (int n = 2; [files fileExistsAtPath: target]; n++)
-            {
-              target = [to stringByAppendingPathComponent:
-                MacName(name, [NSString stringWithFormat: @" %d", n])];
-            }
+          NSString *target = [to stringByAppendingPathComponent: name];
+
           if (!CopyItem(Resolved(item), target))
             {
               return NO;
@@ -378,8 +383,7 @@ static NSString *Import(NSString *path, NSString *shared)
       NSLog(@"Blue: %@ is too large or cannot be copied", path);
       return nil;
     }
-  NSString *target = [shared stringByAppendingPathComponent:
-                               MacName(name, @"")];
+  NSString *target = [shared stringByAppendingPathComponent: name];
   for (int n = 2; [files fileExistsAtPath: target]; n++)
     {
       if (SameItem(path, target))
@@ -387,7 +391,7 @@ static NSString *Import(NSString *path, NSString *shared)
           return target;
         }
       target = [shared stringByAppendingPathComponent:
-        MacName(name, [NSString stringWithFormat: @" %d", n])];
+        Numbered(name, [NSString stringWithFormat: @" %d", n])];
     }
   if (!CopyItem(path, target))
     {
@@ -402,66 +406,42 @@ static NSString *Import(NSString *path, NSString *shared)
    the guest cannot name it there. */
 static NSData *MacPath(NSString *path, NSString *shared)
 {
-  NSString *volume = [shared lastPathComponent];
+  NSString *volume = BlueFilesVolumeName();
+  NSString *inside = [shared hasSuffix: @"/"]
+    ? shared : [shared stringByAppendingString: @"/"];
   NSMutableData *mac = [NSMutableData data];
-  NSString *folder = shared;
+  char name[BlueMacNameSize];
 
-  [mac appendData: [volume dataUsingEncoding: NSUTF8StringEncoding]];
-  if ([mac length] > 27)
-    {
-      [mac setLength: 27];                  /* As extfs names the volume */
-    }
+  BlueMacName([volume fileSystemRepresentation], name);
+  [mac appendBytes: name length: MIN(strlen(name), 27)]; /* As extfs does */
   if ([path isEqualToString: shared])
     {
       [mac appendBytes: ":" length: 2];
       return mac;
     }
-  if (![path hasPrefix: [shared stringByAppendingString: @"/"]])
+  if (![path hasPrefix: inside]
+      || !BlueReachable([shared fileSystemRepresentation],
+                        [path fileSystemRepresentation]))
     {
       return nil;
     }
-  for (NSString *name in [[path substringFromIndex: [shared length] + 1]
+  for (NSString *part in [[path substringFromIndex: [inside length]]
                            pathComponents])
     {
-      NSMutableData *part = [[name dataUsingEncoding: NSUTF8StringEncoding]
-                              mutableCopy];
-
-      if ([name hasPrefix: @"."])
+      if ([part hasPrefix: @"."])
         {
           return nil;                       /* Hidden from the guest */
         }
-      if ([part length] > MacNameMax)
+      BlueMacName([part fileSystemRepresentation], name);
+      for (char *c = name; *c != 0; c++)
         {
-          /* Only if no other name is cut to the same. */
-          int alike = 0;
-
-          [part setLength: MacNameMax];
-          for (NSString *other in Items(folder))
+          if (*c == ':')
             {
-              NSData *bytes = [other dataUsingEncoding: NSUTF8StringEncoding];
-
-              if ([bytes length] >= MacNameMax
-                  && memcmp([bytes bytes], [part bytes], MacNameMax) == 0)
-                {
-                  alike++;
-                }
-            }
-          if (alike > 1)
-            {
-              return nil;
-            }
-        }
-      uint8_t *p = [part mutableBytes];
-      for (NSUInteger i = 0; i < [part length]; i++)
-        {
-          if (p[i] == ':')
-            {
-              p[i] = '/';                   /* extfs swaps the two */
+              *c = '/';                     /* extfs swaps the two */
             }
         }
       [mac appendBytes: ":" length: 1];
-      [mac appendData: part];
-      folder = [folder stringByAppendingPathComponent: name];
+      [mac appendBytes: name length: strlen(name)];
     }
   if ([mac length] > MacPathMax)
     {
@@ -503,7 +483,9 @@ BOOL BlueFilesOpen(NSString *hostPath)
   NSData *mac = MacPath(path, shared);
   if (mac == nil)
     {
-      path = Import(path, shared);
+      NSString *folder = Resolved(BlueFilesImportFolder());
+
+      path = folder != nil ? Import(path, folder) : nil;
       mac = path != nil ? MacPath(path, shared) : nil;
     }
   else if (![path isEqualToString: shared])

@@ -44,6 +44,10 @@ done
 unix=$out/tree/SheepRazor/src/Unix
 cp "$top"/Emulator/*.cpp "$common"/BlueEmu.h "$common"/BlueEmuAPI.cpp \
     "$common"/BlueDisk.h "$common"/BlueDisk*.cpp "$unix/"
+# Blue's own file system access in place of the emulator's.
+cp "$common"/BlueMacName.h "$common"/BlueReach.h "$unix/"
+rm -f "$unix/extfs_unix.cpp"
+cp "$common"/BlueExtfs.cpp "$unix/extfs_unix.cpp"
 cd "$unix"
 say "configuring"
 run env NO_CONFIGURE=1 ./autogen.sh || failed "Configuring"
