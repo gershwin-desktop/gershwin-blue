@@ -10,6 +10,7 @@
 #import "BlueKeyboard.h"
 #import "BlueBackends.h"
 
+#include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <unistd.h>
 
@@ -49,6 +50,64 @@ static BOOL IsInFront(uint32_t address)
         }
     }
   return NO;
+}
+
+/* The lowest Dock or menu bar on the screen, or None. */
+static Window LowestDock(Display *dpy)
+{
+  Atom type = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", False);
+  Atom dock = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DOCK", False);
+  Window root, parent, *children = NULL, found = None;
+  unsigned count = 0;
+
+  if (!XQueryTree(dpy, DefaultRootWindow(dpy), &root, &parent,
+                  &children, &count))
+    {
+      return None;
+    }
+  for (unsigned i = 0; i < count && found == None; i++)   /* bottom first */
+    {
+      Atom actual;
+      int format;
+      unsigned long n = 0, left;
+      unsigned char *value = NULL;
+      XWindowAttributes a;
+
+      if (XGetWindowProperty(dpy, children[i], type, 0, 1, False, XA_ATOM,
+                             &actual, &format, &n, &left, &value) == Success
+          && n == 1 && *(Atom *)value == dock
+          && XGetWindowAttributes(dpy, children[i], &a)
+          && a.map_state == IsViewable)
+        {
+          found = children[i];
+        }
+      if (value)
+        {
+          XFree(value);
+        }
+    }
+  if (children)
+    {
+      XFree(children);
+    }
+  return found;
+}
+
+/*
+ * To the front of the ordinary windows.  The window manager keeps those just
+ * below the Dock, so a window raised over everything would stay over every
+ * application's windows, whichever of them is in use.
+ */
+static void RaiseBelowDock(Display *dpy, Window window, Window dock)
+{
+  if (dock == None)
+    {
+      XRaiseWindow(dpy, window);
+      return;
+    }
+  XWindowChanges c = { .sibling = dock, .stack_mode = Below };
+
+  XConfigureWindow(dpy, window, CWSibling | CWStackMode, &c);
 }
 
 /* A panel of Blue's own, such as Preferences, which raising the guest's
@@ -252,14 +311,27 @@ BLUE_FILES_DROP_METHODS
     }
   windows = [[NSMutableDictionary alloc] init];
   order = @[];
+  [[NSNotificationCenter defaultCenter] addObserver: self
+    selector: @selector(activated:)
+        name: NSApplicationDidBecomeActiveNotification object: nil];
   timer = [NSTimer scheduledTimerWithTimeInterval: 1.0 / 30 target: self
     selector: @selector(windowsTick:) userInfo: nil repeats: YES];
   /* Also while the button is down, to follow what is being dragged. */
   [[NSRunLoop currentRunLoop] addTimer: timer forMode: NSEventTrackingRunLoopMode];
 }
 
+/* Its Dock icon, or one of its windows: they all come to the front. */
+- (void) activated: (NSNotification *)n
+{
+  if (!PanelOpen() && [order count] > 0)
+    {
+      [self restack: order raise: YES];
+    }
+}
+
 - (void) stop
 {
+  [[NSNotificationCenter defaultCenter] removeObserver: self];
   [timer invalidate];
   for (BlueWindow *window in [windows allValues])
     {
@@ -283,6 +355,9 @@ BLUE_FILES_DROP_METHODS
   [window setContentView: view];
   [window makeFirstResponder: view];
   [view registerForDraggedTypes: BlueFilesDragTypes()];
+  /* Else the window manager raises them all over every application's windows
+     whenever Blue has the focus, and over Blue's own panels on a click. */
+  BlueStandApart(window);
   return window;
 }
 
@@ -398,6 +473,8 @@ BLUE_FILES_DROP_METHODS
     }
   /* Back to front, each on top of the one before.  The server is asked
      directly: GNUstep leaves a window that is already on screen where it is. */
+  Window dock = LowestDock(dpy);
+
   for (NSNumber *address in [now reverseObjectEnumerator])
     {
       BlueWindow *window = [windows objectForKey: address];
@@ -405,7 +482,7 @@ BLUE_FILES_DROP_METHODS
       if (raise || ![window isVisible])
         {
           [window orderFront: nil];
-          XRaiseWindow(dpy, (Window)(uintptr_t)[window windowRef]);
+          RaiseBelowDock(dpy, (Window)(uintptr_t)[window windowRef], dock);
         }
       if (!window->floating && IsInFront([address unsignedIntValue]))
         {
