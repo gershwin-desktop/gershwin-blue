@@ -37,9 +37,11 @@ used from the next start. Each is downloaded when first chosen and has a disk
 of its own.
 
 MiniVMac starts System 6 in black and white, the oldest the environment goes.
-Its windows and menus are separate as with the others, but it has no shared
-folder, so no opening of files from outside, no network, and the clipboard
-goes one way, out of the environment. The desktop and its icons are in **Show
+Its windows and menus are separate as with the others, but it cannot open files
+from outside, has no network, and the clipboard goes one way, out of the
+environment. It gets a copy of `~/Shared` as a disk called "Shared", which
+**Open Disk** in the Blue menu opens; changes come back at shut down, a file
+changed on both sides is kept as both, and line ends are not converted. The desktop and its icons are in **Show
 Blue Environment** in Preferences: a new disk's window is not opened by
 itself, so open it there.
 
