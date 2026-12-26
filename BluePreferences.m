@@ -7,8 +7,7 @@
 #import "BluePreferences.h"
 
 #import "BlueBackends.h"
-
-#include <X11/Xlib.h>
+#import "BlueWindows.h"
 
 NSString * const BlueMenuBarMacOS = @"overlay";
 NSString * const BlueMenuBarGershwin = @"native";
@@ -72,6 +71,13 @@ NSString * const BlueMenuBarGershwin = @"native";
       [[window contentView] addSubview: which];
     }
 
+  NSButton *library = [[NSButton alloc]
+                        initWithFrame: NSMakeRect(220, 52, 100, 24)];
+  [library setTitle: @"Library..."];
+  [library setTarget: self];
+  [library setAction: @selector(library:)];
+  [[window contentView] addSubview: library];
+
   /* A suspended Mac takes no processor time. */
   NSButton *suspend = [[NSButton alloc] initWithFrame: NSMakeRect(20, 52, 180, 24)];
   [suspend setButtonType: NSSwitchButton];
@@ -103,24 +109,8 @@ NSString * const BlueMenuBarGershwin = @"native";
     }
   [choice selectItemAtIndex: [kind isEqualToString: BlueMenuBarGershwin] ? 1 : 0];
   [NSApp activateIgnoringOtherApps: YES];
-  [self standApart];
+  BlueStandApart(window);
   [window makeKeyAndOrderFront: nil];
-}
-
-/* A press in a window makes the window manager raise the other undecorated
-   windows of the same process, which here are the guest's: they would cover
-   this one and take the click.  Without a process ID it is left alone. */
-- (void) standApart
-{
-  Display *dpy = XOpenDisplay(NULL);
-
-  if (dpy == NULL)
-    {
-      return;
-    }
-  XDeleteProperty(dpy, (Window)(uintptr_t)[window windowRef],
-                  XInternAtom(dpy, "_NET_WM_PID", False));
-  XCloseDisplay(dpy);
 }
 
 - (void) backend: (id)sender
@@ -132,6 +122,11 @@ NSString * const BlueMenuBarGershwin = @"native";
 - (void) suspend: (id)sender
 {
   blueEmu->SetPaused([sender state] == NSOnState);
+}
+
+- (void) library: (id)sender
+{
+  [_delegate showLibrary: sender];
 }
 
 - (void) screen: (id)sender

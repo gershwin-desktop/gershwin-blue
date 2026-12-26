@@ -36,6 +36,10 @@
                                        action: @selector(showPreferences:)
                                 keyEquivalent: @","];
   [item setTarget: preferencesTarget];
+  item = (NSMenuItem *)[blue addItemWithTitle: @"Disks and CDs..."
+                                       action: @selector(showLibrary:)
+                                keyEquivalent: @""];
+  [item setTarget: preferencesTarget];
   [blue addItemWithTitle: @"Quit" action: @selector(terminate:)
            keyEquivalent: @"q"];
   [main setSubmenu: blue

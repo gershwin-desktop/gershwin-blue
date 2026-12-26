@@ -1,0 +1,98 @@
+Subject: [PATCH] Let the host provide disks and removable drives
+
+--- a/BasiliskII/src/Unix/disk_unix.h
++++ b/BasiliskII/src/Unix/disk_unix.h
+@@ -37,6 +37,12 @@
+ 	virtual size_t read(void *buf, loff_t offset, size_t length) = 0;
+ 	virtual size_t write(void *buf, loff_t offset, size_t length) = 0;
+ 	virtual loff_t size() = 0;
++#ifdef BLUE_LIBRARY
++	// For drives whose disk comes and goes.
++	virtual bool is_fixed() { return true; }
++	virtual bool is_inserted() { return true; }
++	virtual void eject() { }
++#endif
+ };
+ 
+ typedef disk_generic::status (disk_factory)(const char *path, bool read_only,
+@@ -44,5 +50,8 @@
+ 
+ extern disk_factory disk_sparsebundle_factory;
+ extern disk_factory disk_vhd_factory;
++#ifdef BLUE_LIBRARY
++extern disk_factory disk_blue_factory;
++#endif
+ 
+ #endif
+--- a/BasiliskII/src/Unix/sys_unix.cpp
++++ b/BasiliskII/src/Unix/sys_unix.cpp
+@@ -69,6 +69,9 @@
+ 
+ static disk_factory *disk_factories[] = {
+ #ifndef STANDALONE_GUI
++#ifdef BLUE_LIBRARY
++	disk_blue_factory,
++#endif
+ 	disk_sparsebundle_factory,
+ #if defined(HAVE_LIBVHD)
+ 	disk_vhd_factory,
+@@ -805,6 +808,11 @@
+ 	if (!fh)
+ 		return true;
+ 
++#ifdef BLUE_LIBRARY
++	if (fh->generic_disk)
++		return fh->generic_disk->size();
++#endif
++
+ #if defined(BINCUE)
+ 	if (fh->is_bincue)
+ 		return size_bincue(fh->bincue_fd);
+@@ -849,6 +857,11 @@
+ 	if (!fh)
+ 		return;
+ 
++#ifdef BLUE_LIBRARY
++	if (fh->generic_disk)
++		{ fh->generic_disk->eject(); return; }
++#endif
++
+ #if defined(__linux__)
+ 	if (fh->is_floppy) {
+ 		if (fh->fd >= 0) {
+@@ -924,6 +937,11 @@
+ 	if (!fh)
+ 		return true;
+ 
++#ifdef BLUE_LIBRARY
++	if (fh->generic_disk)
++		return fh->generic_disk->is_read_only();
++#endif
++
+ #if defined(__linux__)
+ 	if (fh->is_floppy) {
+ 		if (fh->fd >= 0) {
+@@ -948,6 +966,11 @@
+ 	if (!fh)
+ 		return true;
+ 
++#ifdef BLUE_LIBRARY
++	if (fh->generic_disk)
++		return fh->generic_disk->is_fixed();
++#endif
++
+ 	if (fh->generic_disk)
+ 		return true;
+ 
+@@ -970,6 +993,11 @@
+ 	if (!fh)
+ 		return false;
+ 
++#ifdef BLUE_LIBRARY
++	if (fh->generic_disk)
++		return fh->generic_disk->is_inserted();
++#endif
++
+ 	if (fh->generic_disk)
+ 		return true;
+ 	

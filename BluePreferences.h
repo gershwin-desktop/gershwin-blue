@@ -13,6 +13,7 @@ extern NSString * const BlueMenuBarGershwin; /* "native" */
 @protocol BluePreferencesDelegate <NSObject>
 - (void) useMenuBar: (NSString *)kind;
 - (void) showScreen;
+- (void) showLibrary: (id)sender;
 @end
 
 @interface BluePreferences : NSObject

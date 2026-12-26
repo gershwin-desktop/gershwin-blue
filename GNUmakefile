@@ -20,7 +20,8 @@ APP_NAME = Blue
 Blue_OBJC_FILES = main.m BlueBackends.m BlueGuest.m BlueGuestMenus.m \
 	BlueNativeMenuBar.m BlueOverlayMenuBar.m BluePreferences.m \
 	BlueDownload.m BlueScreenView.m BlueStartup.m BlueWindows.m \
-	BlueKeyboard.m BlueClipboard.m BlueFiles.m
+	BlueKeyboard.m BlueClipboard.m BlueFiles.m \
+	BlueMedia.m BlueLibrary.m
 Blue_GUI_LIBS = -lX11
 Blue_RESOURCE_FILES = Icons/BlueArchive.png Icons/BlueEncoded.png
 ADDITIONAL_OBJCFLAGS += -fobjc-arc -Wall -ICommon

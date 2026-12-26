@@ -21,7 +21,7 @@ if [ ! -f "$top/SheepRazor/SheepRazor/src/Unix/autogen.sh" ]; then
 fi
 
 stamp=$(cd "$top" && { git -C SheepRazor rev-parse HEAD 2>/dev/null || true
-                       cat build.sh patches/*.patch Emulator/* "$common"/BlueEmu*; } | sha256sum)
+                       cat build.sh patches/*.patch Emulator/* "$common"/Blue*; } | sha256sum)
 if [ -f "$lib" ] && [ "$(cat "$out/stamp" 2>/dev/null)" = "$stamp" ]; then
     exit 0
 fi
@@ -37,7 +37,8 @@ for p in "$top"/patches/*.patch; do
 done
 
 unix=$out/tree/SheepRazor/src/Unix
-cp "$top"/Emulator/*.cpp "$common"/BlueEmu.h "$common"/BlueEmuAPI.cpp "$unix/"
+cp "$top"/Emulator/*.cpp "$common"/BlueEmu.h "$common"/BlueEmuAPI.cpp \
+    "$common"/BlueDisk.h "$common"/BlueDisk*.cpp "$unix/"
 cd "$unix"
 NO_CONFIGURE=1 ./autogen.sh > "$out/build.log" 2>&1
 ./configure --disable-sdl-video --disable-sdl-audio --with-gtk=no \
@@ -49,13 +50,13 @@ audio=../dummy/audio_dummy.cpp
 [ -f audio_blue.cpp ] && audio=audio_blue.cpp
 clip=../dummy/clip_dummy.cpp
 [ -f clip_blue.cpp ] && clip=clip_blue.cpp
-sys="video_blue.cpp open_blue.cpp pause_blue.cpp BlueEmuAPI.cpp
+sys="video_blue.cpp open_blue.cpp pause_blue.cpp BlueEmuAPI.cpp BlueDisk.cpp BlueDiskGeneric.cpp
      extfs_unix.cpp ../dummy/prefs_dummy.cpp
      serial_unix.cpp ether_unix.cpp Linux/scsi_linux.cpp
      ../dummy/prefs_editor_dummy.cpp $audio $clip"
 mkdir -p obj
 if ! make -j"${JOBS:-4}" library CXXFLAGS="$flags" CFLAGS="-g -O2 -fPIC" \
-        SYSSRCS="$(echo $sys)" LIBS="-lpthread -lm -lX11 -lasound" >> "$out/build.log" 2>&1; then
+        SYSSRCS="$(echo $sys)" LIBS="-lpthread -lm -lX11 -lasound -lcurl" >> "$out/build.log" 2>&1; then
     grep -E "error|undefined" "$out/build.log" | head -20 >&2
     echo "Building SheepRazor failed; see $out/build.log" >&2
     exit 1

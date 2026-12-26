@@ -69,7 +69,7 @@ enum { ReturnKey = 36, PowerKey = 127 };
 }
 
 - (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
-                      screen: (NSSize)screen
+                      drives: (NSArray *)drives screen: (NSSize)screen
 {
   NSString *vm = [folder stringByAppendingPathComponent: @"vm.sheepvm"];
 
@@ -81,6 +81,10 @@ enum { ReturnKey = 36, PowerKey = 127 };
     [folder stringByAppendingPathComponent: @"Mac OS ROM"],
     [folder stringByAppendingPathComponent: @"Mac OS.dsk"],
     shared, (int)screen.width, (int)screen.height];
+  for (NSString *drive in drives)
+    {
+      prefs = [prefs stringByAppendingFormat: @"disk %@\n", drive];
+    }
   if (![prefs writeToFile: [vm stringByAppendingPathComponent: @"prefs"]
                atomically: YES encoding: NSUTF8StringEncoding error: NULL])
     {

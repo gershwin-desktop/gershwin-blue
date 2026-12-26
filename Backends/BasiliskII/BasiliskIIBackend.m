@@ -61,6 +61,11 @@ enum { ReturnKey = 36, PowerKey = 127 };
        @"size": @83886080 } ];
 }
 
+- (BOOL) readsMFS
+{
+  return YES;
+}
+
 - (NSString *) downloadQuestion
 {
   return @"It needs a 68k Mac ROM and a System 7.5 disk, which are not on "
@@ -69,7 +74,7 @@ enum { ReturnKey = 36, PowerKey = 127 };
 }
 
 - (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
-                      screen: (NSSize)screen
+                      drives: (NSArray *)drives screen: (NSSize)screen
 {
   NSString *vm = [folder stringByAppendingPathComponent: @"vm"];
 
@@ -83,6 +88,10 @@ enum { ReturnKey = 36, PowerKey = 127 };
     [folder stringByAppendingPathComponent: @"Mac OS ROM"],
     [folder stringByAppendingPathComponent: @"Mac OS.dsk"],
     shared, (int)screen.width, (int)screen.height];
+  for (NSString *drive in drives)
+    {
+      prefs = [prefs stringByAppendingFormat: @"disk %@\n", drive];
+    }
   if (![prefs writeToFile: [vm stringByAppendingPathComponent: @"prefs"]
                atomically: YES encoding: NSUTF8StringEncoding error: NULL])
     {

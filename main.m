@@ -11,6 +11,8 @@
 #import "BlueBackends.h"
 #import "BlueFiles.h"
 #import "BlueGuest.h"
+#import "BlueLibrary.h"
+#import "BlueMedia.h"
 #import "BlueNativeMenuBar.h"
 #import "BlueOverlayMenuBar.h"
 #import "BluePreferences.h"
@@ -40,6 +42,8 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   NSDate *bootStart;
   NSWindow *screenWindow;
   BlueWindows *windows;
+  BlueMedia *media;
+  BlueLibrary *library;
   BOOL ready;
 }
 
@@ -72,6 +76,19 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
     {
       [preferences show: kind];
     }
+}
+
+- (void) showLibrary: (id)sender
+{
+  if (!ready)
+    {
+      return;
+    }
+  if (library == nil)
+    {
+      library = [[BlueLibrary alloc] initWithMedia: media];
+    }
+  [library show];
 }
 
 - (void) showScreen
@@ -205,8 +222,23 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   NSLog(@"Blue: scale factor %g, Mac screen %@", BlueScale(),
         NSStringFromSize([self guestScreenSize]));
 
+  media = [[BlueMedia alloc] initWithFolder: [self folder]
+    readsMFS: [backend respondsToSelector: @selector(readsMFS)]
+                && [backend readsMFS]];
+  if ([[NSUserDefaults standardUserDefaults] boolForKey: BlueInfiniteHDDefault])
+    {
+      [startup show: @"Fetching Infinite HD..." fraction: 0];
+      NSString *missing = [media insertInfiniteHDNow];
+
+      if (missing != nil)
+        {
+          NSLog(@"Blue: %@", missing);
+        }
+    }
+
   NSString *error = [backend startInFolder: [self folder]
                                     shared: BlueFilesSharedFolder()
+                                    drives: [media drives]
                                     screen: [self guestScreenSize]];
 
   if (error != nil)

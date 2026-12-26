@@ -13,5 +13,10 @@
 - (void) stop;
 @end
 
+/* A press in a window makes the window manager raise the other undecorated
+   windows of the same process, which here are the guest's: they would cover
+   one of Blue's own and take the click.  This keeps "window" out of that. */
+void BlueStandApart(NSWindow *window);
+
 /* How many of them there are. */
 NSUInteger BlueWindowsCount(void);

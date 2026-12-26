@@ -27,11 +27,17 @@
 - (NSString *) downloadQuestion;
 
 /* Writes its settings into "folder" and starts the emulator, which shows
-   "shared" as a volume.  nil, or why it could not. */
+   "shared" as a volume.  "drives" are paths of removable drives for it to
+   have besides its own disk (see BlueDiskGeneric.cpp).  nil, or why it could
+   not. */
 - (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
-                      screen: (NSSize)screen;
+                      drives: (NSArray *)drives screen: (NSSize)screen;
 /* The guest has finished starting. */
 - (BOOL) booted;
 /* Asks the guest to shut down and waits a while for it to. */
 - (void) shutDown;
+
+@optional
+/* Its systems can read the file system of 400K floppies. */
+- (BOOL) readsMFS;
 @end

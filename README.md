@@ -12,7 +12,8 @@ The one `GNUmakefile` at the top builds everything, fetching each backend's
 submodule the first time.
 
 This needs GNUstep Make, AppKit, Xlib, ALSA (`libasound2-dev`), autoconf and
-a C++ compiler.
+a C++ compiler, and `curl` and its development files
+(`libcurl4-openssl-dev`).
 
 ## Backends
 
@@ -46,6 +47,17 @@ third-party web archive. Neither is part of this repository.
   file with Blue, or dropping it on one of its windows, opens it there.
 - The text clipboard is shared, sound plays through ALSA, and the environment
   has network access.
+
+**Library...** in Preferences (**Disks and CDs...** in Gershwin's menu) puts
+disks from a third-party web archive into the environment while it runs:
+
+- *Infinite HD*, a disk full of software, at every start once ticked.
+- CDs and floppies from the archive's catalog. A disk's window opens when it
+  has been mounted; drag its icon to the Trash to take it out.
+
+Nothing is downloaded whole. What the environment reads is fetched as it goes
+and kept in `media/cache` in the backend's folder. Changes to Infinite HD are
+lost when the archive builds it anew.
 
 Preferences chooses where the environment's menus show: in its own menu bar,
 laid over the desktop (the default), or in Gershwin's. With its own menu bar,

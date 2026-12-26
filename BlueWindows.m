@@ -419,3 +419,17 @@ BLUE_FILES_DROP_METHODS
     }
 }
 @end
+
+/* Without a process ID the window manager leaves a window alone. */
+void BlueStandApart(NSWindow *window)
+{
+  Display *dpy = XOpenDisplay(NULL);
+
+  if (dpy == NULL)
+    {
+      return;
+    }
+  XDeleteProperty(dpy, (Window)(uintptr_t)[window windowRef],
+                  XInternAtom(dpy, "_NET_WM_PID", False));
+  XCloseDisplay(dpy);
+}
