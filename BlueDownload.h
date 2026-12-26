@@ -6,9 +6,10 @@
 
 #import <Foundation/Foundation.h>
 
-/* Fetches whichever of the Mac OS ROM and disk are missing from a folder. */
+/* Fetches whichever of a backend's files are missing from its folder. */
 @interface BlueDownload : NSObject
-- (instancetype) initWithFolder: (NSString *)folder;
+/* "items" as -[BlueBackend downloads] returns them. */
+- (instancetype) initWithFolder: (NSString *)folder items: (NSArray *)items;
 - (BOOL) needed;
 /* The calls come on the main thread.  error is nil on success. */
 - (void) start: (void (^)(NSString *status, double fraction))progress

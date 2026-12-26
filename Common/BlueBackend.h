@@ -1,0 +1,37 @@
+/*
+ * Copyright (c) 2026 Simon Peter
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+/*
+ * What a backend is to Blue.  A backend is a bundle, Name.backend, whose
+ * principal class adopts this protocol and whose emulator is reached through
+ * the table of calls in BlueEmu.h.  Blue knows nothing else about it, and one
+ * Blue runs one backend at a time.
+ */
+
+#import <Foundation/Foundation.h>
+#include "BlueEmu.h"
+
+@protocol BlueBackend <NSObject>
+/* What Preferences calls it. */
+- (NSString *) name;
+- (const BlueEmuAPI *) emulator;
+
+/* Files it wants in its folder and can fetch: for each, "file" (its name
+   there), "what" (to tell the user), "url", "sha256", "size" in bytes, and
+   "member" when the download is an archive holding it. */
+- (NSArray *) downloads;
+/* What to ask before fetching them. */
+- (NSString *) downloadQuestion;
+
+/* Writes its settings into "folder" and starts the emulator, which shows
+   "shared" as a volume.  nil, or why it could not. */
+- (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
+                      screen: (NSSize)screen;
+/* The guest has finished starting. */
+- (BOOL) booted;
+/* Asks the guest to shut down and waits a while for it to. */
+- (void) shutDown;
+@end

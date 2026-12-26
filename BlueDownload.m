@@ -6,20 +6,6 @@
 
 #import "BlueDownload.h"
 
-/* Where Infinite Mac keeps them, pinned to what Blue was tried with. */
-static NSString * const RomURL = @"https://raw.githubusercontent.com/mihaip/"
-  @"infinite-mac/176bc6cf402a937a32606e3d37883fcfe68fde34/src/Data/New-World.rom";
-static NSString * const RomSum =
-  @"18da89e42c7cb68bffe0ec8e404ddd6b2527947d8d5fb6f694a49b2d4a89d2bd";
-static const unsigned long long RomSize = 1945746;
-
-static NSString * const DiskURL = @"https://github.com/mihaip/infinite-mac/"
-  @"releases/download/mac-os-disk-images-2025-11-30/Mac.OS.9.0.4.HD.dsk.zip";
-static NSString * const DiskSum =
-  @"b9e141c1a9bf5794831c411c8dd2b9d27eedd4bfa3a6d2ece1cac5a803aff7e4";
-static const unsigned long long DiskSize = 74324313;
-static NSString * const DiskMember = @"Mac OS 9.0.4 HD.dsk";
-
 /* Runs a tool to completion, with its output going to a file if given. */
 static BOOL Run(NSArray *command, NSString *output, NSTask * __strong *running)
 {
@@ -43,6 +29,7 @@ static BOOL Run(NSArray *command, NSString *output, NSTask * __strong *running)
 @implementation BlueDownload
 {
   NSString *folder;
+  NSArray *items;
   NSTask *task;
   NSTimer *timer;
   NSString *part;
@@ -53,11 +40,12 @@ static BOOL Run(NSArray *command, NSString *output, NSTask * __strong *running)
   void (^finished)(NSString *);
 }
 
-- (instancetype) initWithFolder: (NSString *)path
+- (instancetype) initWithFolder: (NSString *)path items: (NSArray *)list
 {
   if ((self = [super init]))
     {
       folder = path;
+      items = list;
     }
   return self;
 }
@@ -70,7 +58,14 @@ static BOOL Run(NSArray *command, NSString *output, NSTask * __strong *running)
 
 - (BOOL) needed
 {
-  return ![self has: @"Mac OS ROM"] || ![self has: @"Mac OS.dsk"];
+  for (NSDictionary *item in items)
+    {
+      if (![self has: [item objectForKey: @"file"]])
+        {
+          return YES;
+        }
+    }
+  return NO;
 }
 
 /* Downloads to name.download and checks it; returns that path or nil. */
@@ -104,42 +99,49 @@ static BOOL Run(NSArray *command, NSString *output, NSTask * __strong *running)
 - (NSString *) work
 {
   NSFileManager *files = [NSFileManager defaultManager];
-  NSString *rom = [folder stringByAppendingPathComponent: @"Mac OS ROM"];
-  NSString *disk = [folder stringByAppendingPathComponent: @"Mac OS.dsk"];
 
   [files createDirectoryAtPath: folder withIntermediateDirectories: YES
                     attributes: nil error: NULL];
-  if (![self has: @"Mac OS ROM"])
+  for (NSDictionary *item in items)
     {
-      NSString *got = [self fetch: RomURL sum: RomSum size: RomSize
-                             name: @"Mac OS ROM"];
+      NSString *name = [item objectForKey: @"file"];
+      NSString *what = [item objectForKey: @"what"];
+      NSString *member = [item objectForKey: @"member"];
+      NSString *to = [folder stringByAppendingPathComponent: name];
 
-      if (got == nil || ![files moveItemAtPath: got toPath: rom error: NULL])
+      if ([self has: name])
         {
-          return @"The Mac OS ROM could not be downloaded.";
+          continue;
         }
-    }
-  if (![self has: @"Mac OS.dsk"])
-    {
-      NSString *zip = [self fetch: DiskURL sum: DiskSum size: DiskSize
-                             name: @"Mac OS disk"];
-      NSString *out = [disk stringByAppendingString: @".unpacked"];
+      NSString *got = [self fetch: [item objectForKey: @"url"]
+                              sum: [item objectForKey: @"sha256"]
+                             size: [[item objectForKey: @"size"] unsignedLongLongValue]
+                             name: what];
+      if (got == nil)
+        {
+          return [NSString stringWithFormat: @"The %@ could not be downloaded.", what];
+        }
+      if (member != nil)
+        {
+          NSString *out = [to stringByAppendingString: @".unpacked"];
 
-      @synchronized (self)
-        {
-          part = nil;
+          @synchronized (self)
+            {
+              part = nil;
+              partName = what;
+            }
+          BOOL ok = !stopped
+            && Run(@[ @"bsdtar", @"-xOf", got, member ], out, &task)
+            && [files moveItemAtPath: out toPath: to error: NULL];
+          [files removeItemAtPath: got error: NULL];
+          if (!ok)
+            {
+              return [NSString stringWithFormat: @"The %@ could not be unpacked.", what];
+            }
         }
-      if (zip == nil)
+      else if (![files moveItemAtPath: got toPath: to error: NULL])
         {
-          return @"The Mac OS disk could not be downloaded.";
-        }
-      BOOL ok = !stopped
-        && Run(@[ @"bsdtar", @"-xOf", zip, DiskMember ], out, &task)
-        && [files moveItemAtPath: out toPath: disk error: NULL];
-      [files removeItemAtPath: zip error: NULL];
-      if (!ok)
-        {
-          return @"The Mac OS disk could not be unpacked.";
+          return [NSString stringWithFormat: @"The %@ could not be saved.", what];
         }
     }
   return nil;
@@ -158,7 +160,7 @@ static BOOL Run(NSArray *command, NSString *output, NSTask * __strong *running)
     }
   if (path == nil)
     {
-      report(@"Unpacking the Mac OS disk...", 1.0);
+      report([NSString stringWithFormat: @"Unpacking the %@...", name], 1.0);
       return;
     }
   unsigned long long have = [[[NSFileManager defaultManager]

@@ -5,7 +5,7 @@
  */
 
 #import "BluePreferences.h"
-#import "Emulator/BlueEmu.h"
+#import "BlueBackends.h"
 
 NSString * const BlueMenuBarMacOS = @"overlay";
 NSString * const BlueMenuBarGershwin = @"native";
@@ -14,11 +14,12 @@ NSString * const BlueMenuBarGershwin = @"native";
 {
   NSWindow *window;
   NSPopUpButton *choice;
+  NSPopUpButton *which;
 }
 
 - (void) build
 {
-  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 340, 132)
+  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 340, [BlueBackendNames() count] > 1 ? 164 : 132)
                                        styleMask: NSTitledWindowMask
                                                   | NSClosableWindowMask
                                          backing: NSBackingStoreBuffered
@@ -44,6 +45,29 @@ NSString * const BlueMenuBarGershwin = @"native";
   [choice setTarget: self];
   [choice setAction: @selector(chosen:)];
   [[window contentView] addSubview: choice];
+
+  /* Only when there is a choice of backends to build into Blue. */
+  if ([BlueBackendNames() count] > 1)
+    {
+      NSTextField *title = [[NSTextField alloc]
+                             initWithFrame: NSMakeRect(20, 124, 90, 22)];
+      [title setStringValue: @"Backend:"];
+      [title setBezeled: NO];
+      [title setDrawsBackground: NO];
+      [title setEditable: NO];
+      [title setSelectable: NO];
+      [[window contentView] addSubview: title];
+      which = [[NSPopUpButton alloc]
+                initWithFrame: NSMakeRect(115, 124, 205, 22) pullsDown: NO];
+      [which addItemsWithTitles: BlueBackendNames()];
+      [which selectItemWithTitle: [[NSUserDefaults standardUserDefaults]
+                                    stringForKey: BlueBackendDefault]
+                                    ?: @"SheepRazor"];
+      [which setToolTip: @"Used from the next start of Blue."];
+      [which setTarget: self];
+      [which setAction: @selector(backend:)];
+      [[window contentView] addSubview: which];
+    }
 
   /* A suspended Mac takes no processor time. */
   NSButton *suspend = [[NSButton alloc] initWithFrame: NSMakeRect(20, 52, 180, 24)];
@@ -79,9 +103,15 @@ NSString * const BlueMenuBarGershwin = @"native";
   [window makeKeyAndOrderFront: nil];
 }
 
+- (void) backend: (id)sender
+{
+  [[NSUserDefaults standardUserDefaults] setObject: [sender titleOfSelectedItem]
+                                            forKey: BlueBackendDefault];
+}
+
 - (void) suspend: (id)sender
 {
-  BlueEmuSetPaused([sender state] == NSOnState);
+  blueEmu->SetPaused([sender state] == NSOnState);
 }
 
 - (void) screen: (id)sender

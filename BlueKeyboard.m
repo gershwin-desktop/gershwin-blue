@@ -5,7 +5,7 @@
  */
 
 #import "BlueKeyboard.h"
-#import "Emulator/BlueEmu.h"
+#import "BlueBackends.h"
 
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
@@ -213,7 +213,7 @@ static void Hold(unsigned keycode, int code, BOOL down)
   held[keycode] = down ? code + 1 : 0;
   if (others == 0)
     {
-      BlueEmuKey(code, down);
+      blueEmu->Key(code, down);
     }
 }
 
@@ -229,7 +229,7 @@ static void FollowCapsLock(void)
       if (on != capsDown)
         {
           capsDown = on;
-          BlueEmuKey(macCapsLock, on);
+          blueEmu->Key(macCapsLock, on);
         }
     }
 }
@@ -246,7 +246,7 @@ void BlueKeyboardReleaseAll(void)
   if (capsDown)
     {
       capsDown = 0;
-      BlueEmuKey(macCapsLock, 0);
+      blueEmu->Key(macCapsLock, 0);
     }
 }
 

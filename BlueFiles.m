@@ -11,7 +11,7 @@
  */
 
 #import "BlueFiles.h"
-#import "Emulator/BlueEmu.h"
+#import "BlueBackends.h"
 
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -515,7 +515,7 @@ BOOL BlueFilesOpen(NSString *hostPath)
     {
       return NO;
     }
-  BlueEmuOpen([mac bytes]);
+  blueEmu->Open([mac bytes]);
   return YES;
 }
 

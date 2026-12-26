@@ -5,16 +5,16 @@
  */
 
 #import "BlueGuest.h"
-#import "Emulator/BlueEmu.h"
+#import "BlueBackends.h"
 
 #include <unistd.h>
 
 void BlueGuestPress(int x, int y)
 {
-  BlueEmuMouseMove(x, y);
+  blueEmu->MouseMove(x, y);
   /* The Mac has to see where the mouse is before the button goes down. */
   usleep(60000);
-  BlueEmuMouseButton(1);
+  blueEmu->MouseButton(1);
 }
 
 NSPoint BlueGuestPointer(void)
@@ -28,7 +28,7 @@ NSData *BlueGuestPeek(uint32_t address, unsigned length)
 {
   NSMutableData *data = [NSMutableData dataWithLength: length];
 
-  if (!BlueEmuPeek(address, [data mutableBytes], length))
+  if (!blueEmu->Peek(address, [data mutableBytes], length))
     {
       return nil;
     }
@@ -40,7 +40,7 @@ uint32_t BlueGuestRead(uint32_t address, unsigned length)
   uint8_t p[4];
   uint32_t v = 0;
 
-  if (length > 4 || !BlueEmuPeek(address, p, length))
+  if (length > 4 || !blueEmu->Peek(address, p, length))
     {
       return 0;
     }
@@ -88,8 +88,8 @@ NSBitmapImageRep *BlueGuestCrop(NSRect r)
   NSBitmapImageRep *rep = nil;
   int w, h;
 
-  BlueEmuLock();
-  const uint32_t *screen = BlueEmuScreen(&w, &h);
+  blueEmu->Lock();
+  const uint32_t *screen = blueEmu->Screen(&w, &h);
 
   if (screen)
     {
@@ -100,6 +100,6 @@ NSBitmapImageRep *BlueGuestCrop(NSRect r)
                       NSWidth(r), NSHeight(r));
         }
     }
-  BlueEmuUnlock();
+  blueEmu->Unlock();
   return rep;
 }

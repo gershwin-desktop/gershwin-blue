@@ -8,7 +8,7 @@
 #import "BlueFiles.h"
 #import "BlueGuest.h"
 #import "BlueKeyboard.h"
-#import "Emulator/BlueEmu.h"
+#import "BlueBackends.h"
 
 #include <X11/Xlib.h>
 #include <unistd.h>
@@ -32,9 +32,9 @@ static BOOL IsInFront(uint32_t address)
 {
   BlueEmuWindow list[MAX_WINDOWS];
 
-  BlueEmuLock();
-  int n = BlueEmuWindows(list, MAX_WINDOWS);
-  BlueEmuUnlock();
+  blueEmu->Lock();
+  int n = blueEmu->Windows(list, MAX_WINDOWS);
+  blueEmu->Unlock();
   for (int i = 0; i < n; i++)
     {
       if (list[i].address == address)
@@ -130,7 +130,7 @@ BLUE_FILES_DROP_METHODS
   if (!IsInFront(window->address))
     {
       /* Another Mac window may cover this spot, so wait for the Mac. */
-      BlueEmuSelectWindow(window->address, window->layer);
+      blueEmu->SelectWindow(window->address, window->layer);
       for (int i = 0; i < 20 && !IsInFront(window->address); i++)
         {
           usleep(30000);
@@ -147,7 +147,7 @@ BLUE_FILES_DROP_METHODS
 {
   NSPoint p = BlueGuestPointer();
 
-  BlueEmuMouseMove(p.x, p.y);
+  blueEmu->MouseMove(p.x, p.y);
   /* The Mac drags an outline and moves the window on release; move ours
      along meanwhile. */
   if (onTitle)
@@ -163,8 +163,8 @@ BLUE_FILES_DROP_METHODS
 {
   NSPoint p = BlueGuestPointer();
 
-  BlueEmuMouseMove(p.x, p.y);
-  BlueEmuMouseButton(0);
+  blueEmu->MouseMove(p.x, p.y);
+  blueEmu->MouseButton(0);
   ((BlueWindow *)[self window])->dragged = NO;
   clicked = [NSDate timeIntervalSinceReferenceDate];
 }
@@ -226,20 +226,20 @@ BLUE_FILES_DROP_METHODS
   NSMutableArray *now = [NSMutableArray array];
   BOOL added = NO;
 
-  if (BlueEmuSerial() == serial)
+  if (blueEmu->Serial() == serial)
     {
       return;
     }
-  BlueEmuLock();
-  serial = BlueEmuSerial();
-  int n = BlueEmuWindows(list, MAX_WINDOWS);
+  blueEmu->Lock();
+  serial = blueEmu->Serial();
+  int n = blueEmu->Windows(list, MAX_WINDOWS);
   CGFloat screen = NSHeight([[NSScreen mainScreen] frame]);
 
   for (int i = 0; i < n; i++)
     {
       int w, h;
       uint32_t version;
-      const uint32_t *pixels = BlueEmuWindowPixels(list[i].address, &w, &h,
+      const uint32_t *pixels = blueEmu->WindowPixels(list[i].address, &w, &h,
                                                    &version);
 
       if (pixels == NULL)
@@ -277,7 +277,7 @@ BLUE_FILES_DROP_METHODS
         }
       [now addObject: key];
     }
-  BlueEmuUnlock();
+  blueEmu->Unlock();
 
   for (NSNumber *key in [windows allKeys])
     {

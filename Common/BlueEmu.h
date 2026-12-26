@@ -5,8 +5,8 @@
  */
 
 /*
- * The whole interface between Blue and the emulator built into it
- * (libSheepRazor.so).  All calls are safe from the main thread.
+ * The whole interface between Blue and an emulator built as one of its
+ * backends.  All calls are safe from the main thread.
  * Coordinates are guest global pixels; pixels are 0xAARRGGBB.
  */
 
@@ -71,6 +71,33 @@ void BlueEmuSetPaused(int paused);
 
 /* Copies guest memory; 0 when the range is not readable. */
 int BlueEmuPeek(uint32_t address, void *out, uint32_t length);
+
+/* The same calls as a table, which is how Blue reaches a backend: each one
+   is a bundle of its own with an emulator of its own inside. */
+typedef struct
+{
+  int (*Start)(const char *vmdir);
+  int (*Running)(void);
+  uint32_t (*Serial)(void);
+  void (*Lock)(void);
+  void (*Unlock)(void);
+  const uint32_t *(*Screen)(int *width, int *height);
+  int (*Windows)(BlueEmuWindow *out, int max);
+  const uint32_t *(*WindowPixels)(uint32_t address, int *w, int *h, uint32_t *version);
+  void (*MouseMove)(int x, int y);
+  void (*MouseButton)(int down);
+  void (*Key)(int macKeyCode, int down);
+  void (*SelectWindow)(uint32_t address, uint32_t layer);
+  void (*Open)(const char *macPath);
+  uint32_t (*ClipboardSerial)(void);
+  uint32_t (*Clipboard)(char *out, uint32_t max);
+  void (*SetClipboard)(const char *text, uint32_t length);
+  void (*SetPaused)(int paused);
+  int (*Peek)(uint32_t address, void *out, uint32_t length);
+} BlueEmuAPI;
+
+/* What an emulator library exports. */
+const BlueEmuAPI *BlueEmuGetAPI(void);
 
 #ifdef __cplusplus
 }

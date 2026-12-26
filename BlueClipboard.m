@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#import "BlueBackends.h"
 #import <AppKit/AppKit.h>
 
 #import "BlueClipboard.h"
-#include "Emulator/BlueEmu.h"
 
 enum { MaxText = 256 * 1024 };
 
@@ -18,7 +18,7 @@ static NSString *shared;
 static void fromGuest(NSPasteboard *board)
 {
   static char bytes[MaxText];
-  uint32_t length = BlueEmuClipboard(bytes, sizeof(bytes));
+  uint32_t length = blueEmu->Clipboard(bytes, sizeof(bytes));
   NSString *text = [[NSString alloc] initWithBytes: bytes
                                             length: length
                                           encoding: NSMacOSRomanStringEncoding];
@@ -56,7 +56,7 @@ static void toGuest(NSPasteboard *board)
                 allowLossyConversion: YES];
   if (data != nil)
     {
-      BlueEmuSetClipboard([data bytes], MIN([data length], (NSUInteger)MaxText));
+      blueEmu->SetClipboard([data bytes], MIN([data length], (NSUInteger)MaxText));
     }
 }
 
@@ -65,7 +65,7 @@ void BlueClipboardSync(void)
   static uint32_t guestSerial;
   static NSInteger hostCount = -1;
   NSPasteboard *board = [NSPasteboard generalPasteboard];
-  uint32_t serial = BlueEmuClipboardSerial();
+  uint32_t serial = blueEmu->ClipboardSerial();
 
   if (serial != guestSerial)
     {

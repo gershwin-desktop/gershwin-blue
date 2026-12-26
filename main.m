@@ -8,7 +8,7 @@
 
 #import "BlueDownload.h"
 #import "BlueClipboard.h"
-#import "BlueEmulator.h"
+#import "BlueBackends.h"
 #import "BlueFiles.h"
 #import "BlueNativeMenuBar.h"
 #import "BlueOverlayMenuBar.h"
@@ -16,7 +16,6 @@
 #import "BlueScreenView.h"
 #import "BlueStartup.h"
 #import "BlueWindows.h"
-#import "Emulator/BlueEmu.h"
 
 #include <signal.h>
 #include <unistd.h>
@@ -33,7 +32,8 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   BluePreferences *preferences;
   NSString *kind;
   BlueDownload *download;
-  BlueEmulator *emulator;
+  id<BlueBackend> backend;
+  BOOL started;
   BlueStartup *startup;
   NSTimer *bootTimer;
   NSDate *bootStart;
@@ -114,17 +114,31 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   [startup close];
 }
 
+- (instancetype) initWithBackend: (id<BlueBackend>)loaded
+{
+  if ((self = [super init]))
+    {
+      backend = loaded;
+    }
+  return self;
+}
+
+- (BOOL) running
+{
+  return started && blueEmu->Running();
+}
+
 /* A file for the Mac, from the file manager or dropped on Blue's icon. */
 - (BOOL) application: (NSApplication *)app openFile: (NSString *)path
 {
-  BlueEmuSetPaused(0);
+  blueEmu->SetPaused(0);
   return BlueFilesOpen(path);
 }
 
 /* Once the guest has shut itself down there is nothing left to show. */
 - (void) watchTick: (NSTimer *)tick
 {
-  if (![emulator running])
+  if (![self running])
     {
       [tick invalidate];
       [NSApp terminate: nil];
@@ -145,14 +159,14 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   double usual = [[NSUserDefaults standardUserDefaults]
                    doubleForKey: BlueBootTimeDefault] ?: 60;
 
-  if (![emulator running])
+  if (![self running])
     {
       [tick invalidate];
       [self fail: @"The emulator stopped."];
       return;
     }
   [startup show: @"Starting the Blue Environment..." fraction: MIN(seconds / usual, 0.95)];
-  if ([emulator booted])
+  if ([backend booted])
     {
       [tick invalidate];
       [[NSUserDefaults standardUserDefaults] setDouble: seconds
@@ -163,15 +177,27 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
     }
 }
 
+/* Each backend keeps its files in a folder of its own. */
+- (NSString *) folder
+{
+  return [[[NSSearchPathForDirectoriesInDomains(
+    NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject]
+    stringByAppendingPathComponent: @"Blue"]
+    stringByAppendingPathComponent: [backend name]];
+}
+
 - (void) boot
 {
-  NSString *error = [emulator start];
+  NSString *error = [backend startInFolder: [self folder]
+                                    shared: BlueFilesSharedFolder()
+                                    screen: [[NSScreen mainScreen] frame].size];
 
   if (error != nil)
     {
       [self fail: error];
       return;
     }
+  started = YES;
   /* Also while starting: the Mac may have something to ask. */
   windows = [[BlueWindows alloc] init];
   [windows start];
@@ -189,15 +215,11 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
 
 - (void) applicationDidFinishLaunching: (NSNotification *)note
 {
-  NSString *folder = [[NSSearchPathForDirectoriesInDomains(
-    NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject]
-    stringByAppendingPathComponent: @"Blue"];
-
   preferences = [[BluePreferences alloc] init];
   [preferences setDelegate: self];
 
-  download = [[BlueDownload alloc] initWithFolder: folder];
-  emulator = [[BlueEmulator alloc] initWithFolder: folder];
+  download = [[BlueDownload alloc] initWithFolder: [self folder]
+                                            items: [backend downloads]];
   startup = [[BlueStartup alloc] initWithTarget: self
                                            stop: @selector(stopStartup:)];
   if ([download needed] == NO)
@@ -206,11 +228,8 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
       return;
     }
   [NSApp activateIgnoringOtherApps: YES];
-  if (NSRunAlertPanel(@"Set up the Blue Environment?",
-        @"It needs a Mac OS ROM and a Mac OS 9 disk, which are not on "
-        @"this computer. Blue can download them from Infinite Mac "
-        @"(about 76 MB, 202 MB once unpacked).",
-        @"Download", @"Quit", nil) != NSAlertDefaultReturn)
+  if (NSRunAlertPanel(@"Set up the Blue Environment?", @"%@",
+        @"Download", @"Quit", nil, [backend downloadQuestion]) != NSAlertDefaultReturn)
     {
       [NSApp terminate: nil];
       return;
@@ -235,8 +254,11 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   [download stop];
   [menuBar stop];
   [windows stop];
-  [emulator stop];
-  if ([emulator running])
+  if (started)
+    {
+      [backend shutDown];
+    }
+  if ([self running])
     {
       /* Its thread must not see the program being taken apart. */
       [[NSUserDefaults standardUserDefaults] synchronize];
@@ -252,7 +274,15 @@ int main(int argc, const char **argv)
       /* A stopped emulator must not take Blue with it. */
       signal(SIGPIPE, SIG_IGN);
       [NSApplication sharedApplication];
-      BlueController *controller = [[BlueController alloc] init];
+      /* Before anything can ask for the emulator. */
+      id<BlueBackend> backend = BlueBackendLoad();
+
+      if (backend == nil)
+        {
+          NSLog(@"Blue: no backend is built into this Blue.app");
+          return 1;
+        }
+      BlueController *controller = [[BlueController alloc] initWithBackend: backend];
       [NSApp setDelegate: (id)controller];
       [NSApp run];
     }

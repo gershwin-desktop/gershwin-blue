@@ -6,7 +6,7 @@
 
 #import "BlueOverlayMenuBar.h"
 #import "BlueGuest.h"
-#import "Emulator/BlueEmu.h"
+#import "BlueBackends.h"
 
 #include <X11/Xlib.h>
 
@@ -50,14 +50,14 @@ static BOOL buttonDown = NO;
 - (void) mouseDragged: (NSEvent *)event
 {
   NSPoint p = BlueGuestPointer();
-  BlueEmuMouseMove(p.x, p.y);
+  blueEmu->MouseMove(p.x, p.y);
 }
 
 - (void) mouseUp: (NSEvent *)event
 {
   NSPoint p = BlueGuestPointer();
-  BlueEmuMouseMove(p.x, p.y);
-  BlueEmuMouseButton(0);
+  blueEmu->MouseMove(p.x, p.y);
+  blueEmu->MouseButton(0);
   buttonDown = NO;
 }
 @end
@@ -139,7 +139,7 @@ static NSWindow *GuestWindow(void)
   if (open || buttonDown)
     {
       NSPoint p = BlueGuestPointer();
-      BlueEmuMouseMove(p.x, p.y);
+      blueEmu->MouseMove(p.x, p.y);
     }
   CGFloat width = NSWidth([[NSScreen mainScreen] frame]);
 

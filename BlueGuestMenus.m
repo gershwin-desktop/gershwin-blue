@@ -6,7 +6,7 @@
 
 #import "BlueGuestMenus.h"
 #import "BlueGuest.h"
-#import "Emulator/BlueEmu.h"
+#import "BlueBackends.h"
 
 #include <unistd.h>
 
@@ -290,12 +290,12 @@ static BOOL PointAt(uint32_t entry, uint32_t want, int *y)
   /* Into the menu level with where the mouse was, so that a submenu stays. */
   if (*y > top && *y < bottom)
     {
-      BlueEmuMouseMove(x, *y);
+      blueEmu->MouseMove(x, *y);
       usleep(50000);
     }
   for (*y = top + 4; *y < bottom; *y += 5)
     {
-      BlueEmuMouseMove(x, *y);
+      blueEmu->MouseMove(x, *y);
       usleep(30000);
       if (Reports(want))
         {
@@ -306,7 +306,7 @@ static BOOL PointAt(uint32_t entry, uint32_t want, int *y)
   *y = bottom - 6;
   for (int tries = 0; tries < 100; tries++)
     {
-      BlueEmuMouseMove(x + (tries & 1), *y);
+      blueEmu->MouseMove(x + (tries & 1), *y);
       usleep(30000);
       if (Reports(want))
         {
@@ -339,9 +339,9 @@ BOOL BlueGuestChooseItem(int left, NSArray *path)
   if (!ok)
     {
       /* Releasing away from every menu chooses nothing. */
-      BlueEmuMouseMove(1000, 700);
+      blueEmu->MouseMove(1000, 700);
       usleep(100000);
     }
-  BlueEmuMouseButton(0);
+  blueEmu->MouseButton(0);
   return ok;
 }

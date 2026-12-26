@@ -8,7 +8,7 @@
 #import "BlueFiles.h"
 #import "BlueGuest.h"
 #import "BlueKeyboard.h"
-#import "Emulator/BlueEmu.h"
+#import "BlueBackends.h"
 
 @implementation BlueScreenView
 {
@@ -86,7 +86,7 @@ BLUE_FILES_DROP_METHODS
 {
   NSPoint p = [self guestPoint: event];
 
-  BlueEmuMouseMove(p.x, p.y);
+  blueEmu->MouseMove(p.x, p.y);
 }
 
 - (void) mouseDown: (NSEvent *)event
@@ -104,6 +104,6 @@ BLUE_FILES_DROP_METHODS
 - (void) mouseUp: (NSEvent *)event
 {
   [self point: event];
-  BlueEmuMouseButton(0);
+  blueEmu->MouseButton(0);
 }
 @end

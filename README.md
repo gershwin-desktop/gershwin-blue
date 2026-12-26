@@ -10,14 +10,33 @@ system beside native ones. It is an early prototype.
     make install
 
 This needs GNUstep Make, AppKit, Xlib, ALSA (`libasound2-dev`), autoconf and
-a C++ compiler. The first build also builds the emulator, from the
-[SheepRazor](https://github.com/ibraud/SheepRazor) submodule, as
-`libSheepRazor.so` inside `Blue.app`.
+a C++ compiler.
+
+## Backends
+
+What runs the environment is a backend: a bundle of its own inside
+`Blue.app/Resources/Backends`. Choose which to build with `BACKENDS`:
+
+    make BACKENDS="SheepRazor"
+
+That is also the default. Each name is a directory in `Backends/`.
+
+| Backend | Guests | Emulator |
+| --- | --- | --- |
+| SheepRazor | PowerPC | [SheepRazor](https://github.com/ibraud/SheepRazor) |
+
+With more than one built in, Preferences chooses between them, and the choice
+is used from the next start. One backend runs at a time, and each keeps its
+files in a folder of its own.
+
+A backend is a bundle whose principal class adopts `BlueBackend`
+(`Common/BlueBackend.h`) and which reaches its emulator through the calls in
+`Common/BlueEmu.h`. Blue knows nothing else about it.
 
 ## Running
 
 If the system ROM or disk image are missing from
-`Library/Application Support/Blue`, Blue asks before downloading them from a
+`Library/Application Support/Blue/<backend>`, Blue asks before downloading them from a
 third-party web archive. Neither is part of this repository.
 
 - Each window in the environment is a window of its own.
@@ -33,11 +52,12 @@ the environment.
 
 ## Updating SheepRazor
 
-The submodule is never edited. `Emulator/build.sh` copies it, applies the
-patches in `patches/`, and adds Blue's own drivers from `Emulator/`.
+The submodule is never edited. `Backends/SheepRazor/build.sh` copies it,
+applies the patches in `Backends/SheepRazor/patches/`, and adds Blue's own
+drivers from `Backends/SheepRazor/Emulator/`.
 
-    git -C SheepRazor fetch
-    git -C SheepRazor checkout <new version>
+    git -C Backends/SheepRazor/SheepRazor fetch
+    git -C Backends/SheepRazor/SheepRazor checkout <new version>
     make
 
 If a patch no longer applies, the build names it. Apply the older patches to a
