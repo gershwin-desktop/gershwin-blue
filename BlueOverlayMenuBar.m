@@ -7,13 +7,19 @@
 #import "BlueOverlayMenuBar.h"
 #import "BlueGuest.h"
 #import "BlueBackends.h"
+#import "BlueKeyboard.h"
 
 #include <X11/Xlib.h>
+#include <X11/keysym.h>
 
 /* The menu in the menu bar and the submenus open from it. */
 #define LEVELS 5
+/* The width, in Mac pixels, of the button that leads back to Gershwin. */
+#define BACK 96
 
 static Display *dpy;
+/* Its own connection, which only ever hears of the grabbed key. */
+static Display *keys;
 
 static BOOL buttonDown = NO;
 
@@ -62,13 +68,129 @@ static BOOL buttonDown = NO;
 }
 @end
 
-static NSWindow *GuestWindow(void)
+/* The button in the Mac's menu bar that brings Gershwin's back.  Drawn here:
+   it is the one thing on the bar that is not the Mac's. */
+@interface BlueBackView : NSView
+@end
+
+@implementation BlueBackView
+- (void) drawRect: (NSRect)rect
+{
+  NSRect b = NSInsetRect([self bounds], 0.5, 0.5);
+  NSBezierPath *path = [NSBezierPath
+    bezierPathWithRoundedRect: b xRadius: 4 yRadius: 4];
+  NSString *title = @"Gershwin Menu";
+  NSDictionary *look = @{
+    NSFontAttributeName: [NSFont systemFontOfSize: NSHeight(b) * 0.62],
+    NSForegroundColorAttributeName: [NSColor blackColor] };
+  NSSize size = [title sizeWithAttributes: look];
+
+  [[NSColor colorWithCalibratedWhite: 0.98 alpha: 1] set];
+  [path fill];
+  [[NSColor colorWithCalibratedWhite: 0.35 alpha: 1] set];
+  [path stroke];
+  [title drawAtPoint: NSMakePoint(NSMidX(b) - size.width / 2,
+                                  NSMidY(b) - size.height / 2)
+      withAttributes: look];
+}
+
+- (BOOL) acceptsFirstMouse: (NSEvent *)event
+{
+  return YES;
+}
+
+- (void) mouseDown: (NSEvent *)event
+{
+}
+
+- (void) mouseUp: (NSEvent *)event
+{
+  if (NSPointInRect([self convertPoint: [event locationInWindow] fromView: nil],
+                    [self bounds]))
+    {
+      /* Not from in here: this closes the window the view is in. */
+      [[NSApp delegate] performSelector: @selector(useGershwinMenuBar:)
+                             withObject: nil afterDelay: 0];
+    }
+}
+@end
+
+/* Where the button goes: the right end of the rightmost stretch of the bar,
+   wide enough for it, that looks like the bar's bare left margin. */
+static int BackLeft(int barHeight)
+{
+  int width = 0, height = 0, left = -1;
+
+  blueEmu->Lock();
+  const uint32_t *screen = blueEmu->Screen(&width, &height);
+
+  if (screen && width > 16 && height >= barHeight)
+    {
+      int run = 0;
+
+      for (int x = width - 12; x > 0 && left < 0; x--)
+        {
+          BOOL bare = YES;
+
+          for (int y = 1; y < barHeight - 2 && bare; y++)
+            {
+              bare = screen[y * width + x] == screen[y * width + 12];
+            }
+          run = bare ? run + 1 : 0;
+          if (run == BACK + 16)
+            {
+              left = x + 8;
+            }
+        }
+    }
+  blueEmu->Unlock();
+  return left >= 0 ? left : (width - BACK) / 2;
+}
+
+static int ignoreError(Display *d, XErrorEvent *e)
+{
+  return 0;
+}
+
+/* Control-Command-M, whatever has the keyboard, in case the bar is no help.
+   Command is the left Alt key; the lock keys must not matter. */
+static void GrabBackKey(BOOL grab)
+{
+  if (keys == NULL)
+    {
+      return;
+    }
+  Window root = DefaultRootWindow(keys);
+  int code = XKeysymToKeycode(keys, XK_m);
+  int (*old)(Display *, XErrorEvent *);
+
+  XSync(keys, False);
+  old = XSetErrorHandler(ignoreError);   /* someone else may have the key */
+  for (int i = 0; i < 4; i++)
+    {
+      unsigned mods = ControlMask | Mod1Mask
+        | (i & 1 ? LockMask : 0) | (i & 2 ? Mod2Mask : 0);
+
+      if (grab)
+        {
+          XGrabKey(keys, code, mods, root, False, GrabModeAsync, GrabModeAsync);
+        }
+      else
+        {
+          XUngrabKey(keys, code, mods, root);
+        }
+    }
+  XSync(keys, False);
+  XSetErrorHandler(old);
+}
+
+static NSWindow *GuestWindow(NSView *view)
 {
   NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 10, 10)
                                             styleMask: NSBorderlessWindowMask
                                               backing: NSBackingStoreBuffered
                                                 defer: NO];
-  [w setContentView: [[BlueGuestView alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]];
+  [w setContentView: view];
   [w setLevel: NSScreenSaverWindowLevel];
   [w setReleasedWhenClosed: NO];
   /* The window manager keeps windows below Menu; step around it. */
@@ -81,7 +203,7 @@ static NSWindow *GuestWindow(void)
 
 @implementation BlueOverlayMenuBar
 {
-  NSWindow *bar, *drops[LEVELS];
+  NSWindow *bar, *drops[LEVELS], *back;
   NSTimer *timer;
 }
 
@@ -90,19 +212,27 @@ static NSWindow *GuestWindow(void)
   if (dpy == NULL)
     {
       dpy = XOpenDisplay(NULL);
+      keys = XOpenDisplay(NULL);
     }
-  bar = GuestWindow();
+  NSRect any = NSMakeRect(0, 0, 10, 10);
+
+  bar = GuestWindow([[BlueGuestView alloc] initWithFrame: any]);
   for (int i = 0; i < LEVELS; i++)
     {
-      drops[i] = GuestWindow();
+      drops[i] = GuestWindow([[BlueGuestView alloc] initWithFrame: any]);
     }
+  back = GuestWindow([[BlueBackView alloc] initWithFrame: any]);
+  [[back contentView] setToolTip: @"Control-Command-M does the same."];
+  GrabBackKey(YES);
   timer = [NSTimer scheduledTimerWithTimeInterval: 0.1 target: self
     selector: @selector(overlayTick:) userInfo: nil repeats: YES];
 }
 
 - (void) stop
 {
+  GrabBackKey(NO);
   [timer invalidate];
+  [back close];
   [bar close];
   for (int i = 0; i < LEVELS; i++)
     {
@@ -126,8 +256,39 @@ static NSWindow *GuestWindow(void)
   XFlush(dpy);
 }
 
+/* The button, over the bar. */
+- (void) showBack: (int)barHeight
+{
+  NSRect frame = BlueHostFrame(NSMakeRect(BackLeft(barHeight), 1,
+                                          BACK, barHeight - 3));
+
+  if (NSEqualRects([back frame], frame) == NO || [back isVisible] == NO)
+    {
+      [back setFrame: frame display: NO];
+      [back orderFrontRegardless];
+      [[back contentView] setNeedsDisplay: YES];
+    }
+  XRaiseWindow(dpy, (Window)(uintptr_t)[back windowRef]);
+  XFlush(dpy);
+}
+
 - (void) overlayTick: (NSTimer *)tick
 {
+  while (keys && XPending(keys))
+    {
+      XEvent e;
+
+      XNextEvent(keys, &e);
+      if (e.type == KeyPress)
+        {
+          /* The Mac saw Control and Command go down, maybe not come up. */
+          BlueKeyboardReleaseAll();
+          [[NSApp delegate] performSelector: @selector(useGershwinMenuBar:)
+                                 withObject: nil afterDelay: 0];
+          return;
+        }
+    }
+
   unsigned barHeight = BlueGuestRead(0x0baa, 2);
   uint32_t save = BlueGuestRead(BlueGuestRead(0x0b5c, 4) & 0x7fffffff, 4) & 0x7fffffff;
   /* The offset of the deepest open menu's 28-byte entry; 0 with none open. */
@@ -148,6 +309,7 @@ static NSWindow *GuestWindow(void)
   /* The Mac's menu bar belongs on screen only while Blue is in front. */
   if (![NSApp isActive] && !open && !buttonDown)
     {
+      [back orderOut: nil];
       [bar orderOut: nil];
       for (int i = 0; i < LEVELS; i++)
         {
@@ -156,6 +318,7 @@ static NSWindow *GuestWindow(void)
       return;
     }
   [self show: NSMakeRect(0, 0, width, barHeight ?: 20) in: bar];
+  [self showBack: barHeight ?: 20];
   /* Each open menu's rectangle starts its entry. */
   for (unsigned off = 28; off <= open && shown < LEVELS; off += 28)
     {

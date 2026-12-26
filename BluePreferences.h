@@ -7,7 +7,7 @@
 #import <AppKit/AppKit.h>
 #import "BlueBackend.h"
 
-/* The values of the "BlueMenuBar" default. */
+/* The two menu bars, as the defaults store them. */
 extern NSString * const BlueMenuBarMacOS;    /* "overlay" */
 extern NSString * const BlueMenuBarGershwin; /* "native" */
 
@@ -22,5 +22,7 @@ extern NSString * const BlueMenuBarGershwin; /* "native" */
 
 @interface BluePreferences : NSObject
 @property (weak) id<BluePreferencesDelegate> delegate;
+/* The menu bar was switched, from here or elsewhere. */
+- (void) showingMenuBar: (NSString *)kind;
 - (void) show: (NSString *)kind;
 @end

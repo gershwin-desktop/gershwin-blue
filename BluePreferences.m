@@ -137,6 +137,11 @@ NSString * const BlueMenuBarGershwin = @"native";
   [window makeKeyAndOrderFront: nil];
 }
 
+- (void) showingMenuBar: (NSString *)kind
+{
+  [choice selectItemAtIndex: [kind isEqualToString: BlueMenuBarGershwin] ? 1 : 0];
+}
+
 - (void) backend: (id)sender
 {
   [[NSUserDefaults standardUserDefaults] setObject: [sender titleOfSelectedItem]

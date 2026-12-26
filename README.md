@@ -60,10 +60,11 @@ Nothing is downloaded whole. What the environment reads is fetched as it goes
 and kept in `media/cache` in the backend's folder. Changes to Infinite HD are
 lost when the archive builds it anew.
 
-Preferences chooses where the environment's menus show: in its own menu bar,
-laid over the desktop (the default), or in Gershwin's. With its own menu bar,
-a secondary click on that bar shows Preferences. Preferences can also suspend
-the environment.
+The environment's menus show in Gershwin's menu bar. "Show Blue Menu Bar" in
+the Blue menu, or Preferences, puts the environment's own menu bar over the
+desktop instead. The "Gershwin Menu" button in that bar, or
+Control-Command-M, goes back. A secondary click on that bar shows Preferences,
+which can also suspend the environment. The choice is kept for the next start.
 
 With a UI scale factor (`GSScaleFactor`), windows, menus and the pointer are
 larger by it and the guest's screen is that much smaller, at least 640x480.

@@ -23,7 +23,9 @@
 #include <signal.h>
 #include <unistd.h>
 
-static NSString * const BlueMenuBarDefault = @"BlueMenuBar";
+/* Written only when a menu bar is chosen by hand.  "BlueMenuBar", which
+   earlier builds wrote at every start, is not read. */
+static NSString * const BlueMenuBarDefault = @"BlueMenuStyle";
 static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
 
 @interface BlueController : NSObject <BluePreferencesDelegate>
@@ -47,7 +49,7 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
   BOOL ready;
 }
 
-- (void) useMenuBar: (NSString *)newKind
+- (void) showMenuBar: (NSString *)newKind
 {
   if ([newKind isEqualToString: kind])
     {
@@ -55,8 +57,6 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
     }
   [menuBar stop];
   kind = newKind;
-  [[NSUserDefaults standardUserDefaults] setObject: kind
-                                            forKey: BlueMenuBarDefault];
   if ([kind isEqualToString: BlueMenuBarGershwin])
     {
       menuBar = [[BlueNativeMenuBar alloc] initWithPreferencesTarget: self];
@@ -66,6 +66,25 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
       menuBar = [[BlueOverlayMenuBar alloc] init];
     }
   [menuBar start];
+  [preferences showingMenuBar: kind];
+}
+
+/* A choice made by hand, which the next start keeps. */
+- (void) useMenuBar: (NSString *)newKind
+{
+  [[NSUserDefaults standardUserDefaults] setObject: newKind
+                                            forKey: BlueMenuBarDefault];
+  [self showMenuBar: newKind];
+}
+
+- (void) useGershwinMenuBar: (id)sender
+{
+  [self useMenuBar: BlueMenuBarGershwin];
+}
+
+- (void) useBlueMenuBar: (id)sender
+{
+  [self useMenuBar: BlueMenuBarMacOS];
 }
 
 - (id<BlueBackend>) backend
@@ -175,8 +194,8 @@ static NSString * const BlueBootTimeDefault = @"BlueBootSeconds";
     }
   else
     {
-      [self useMenuBar: [stored isEqualToString: BlueMenuBarGershwin]
-                          ? BlueMenuBarGershwin : BlueMenuBarMacOS];
+      [self showMenuBar: [stored isEqualToString: BlueMenuBarMacOS]
+                           ? BlueMenuBarMacOS : BlueMenuBarGershwin];
     }
   [startup close];
 }

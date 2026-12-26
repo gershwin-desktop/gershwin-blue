@@ -40,6 +40,10 @@
                                        action: @selector(showLibrary:)
                                 keyEquivalent: @""];
   [item setTarget: preferencesTarget];
+  item = (NSMenuItem *)[blue addItemWithTitle: @"Show Blue Menu Bar"
+                                       action: @selector(useBlueMenuBar:)
+                                keyEquivalent: @""];
+  [item setTarget: preferencesTarget];
   [blue addItemWithTitle: @"Quit" action: @selector(terminate:)
            keyEquivalent: @"q"];
   [main setSubmenu: blue
