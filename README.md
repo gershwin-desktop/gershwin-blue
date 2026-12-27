@@ -32,8 +32,10 @@ build both, make that line `BACKENDS ?= SheepRazor BasiliskII`.
 | DingusPPC | PowerPC, a whole G3 computer | [DingusPPC](https://github.com/dingusdev/dingusppc) |
 | Executor2000 | 68k, without a ROM or disk | [Executor 2000](https://github.com/autc04/executor) |
 
-SheepRazor starts 9.0.4, 9.0, 8.6, 8.5 or 7.5.3, chosen in Preferences and
-used from the next start. Each is downloaded when first chosen and has a disk
+SheepRazor starts 9.0.4, 9.0, 8.6, 8.5, 7.5.5 or 7.5.3, DingusPPC 9.2.2 to
+8.5 and Basilisk II 7.5.5 or 7.5.3, chosen in Preferences and used from the next
+start. Where more than one built backend starts a system, **Runs on** there
+chooses which. Each is downloaded when first chosen and has a disk
 of its own.
 
 MiniVMac starts System 6 in black and white, the oldest the environment goes.

@@ -28,8 +28,14 @@ static const struct { const char *name, *sha256; int size; } Systems[] = {
     "61df993c663a6bb81d4df3bedbc8ebc1b2479740cdcdc9abb176ed108a60c90a", 146126856 },
   { "Mac OS 9.1",
     "f82ef043f47b64cb528f579d0637d33a260d361ba84104d32053fc5c898cd8b3", 109622362 },
+  { "Mac OS 9.0.4",
+    "b9e141c1a9bf5794831c411c8dd2b9d27eedd4bfa3a6d2ece1cac5a803aff7e4", 74324313 },
+  { "Mac OS 9.0",
+    "6fd433cd1d3e2268234d9b4377f0c12a4f9e7fe5fe9e1e5bb153882443d68a2e", 69700673 },
   { "Mac OS 8.6",
     "2653032f568653bbdee0db030af66bb0ae31da697493b980bbfa1efc13b02763", 60231352 },
+  { "Mac OS 8.5",
+    "74290963a1dcc8eba772b015a3082da9e82fb14348ed4b644b47be4599a016df", 56944553 },
 };
 
 /* The monitors DingusPPC can pretend to have that know one size only, so

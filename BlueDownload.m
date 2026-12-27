@@ -295,6 +295,34 @@ static NSString *Trouble(int status, NSString *what)
     NSLocalizedString(@"The %@ arrived damaged.", @""), what];
 }
 
+/* Whether there is space for what an archive holds, which can be many times
+   its own size. */
+- (BOOL) room: (NSString *)member in: (NSString *)archive
+{
+  NSString *listing = [archive stringByAppendingString: @".list"];
+  BOOL listed = Run(@[ @"bsdtar", @"-tvf", archive, member ], listing, &task)
+    == 0;
+  NSString *line = [NSString stringWithContentsOfFile: listing
+                                             encoding: NSUTF8StringEncoding
+                                                error: NULL];
+  unsigned long long size = 0, space = [[[[NSFileManager defaultManager]
+    attributesOfFileSystemForPath: folder error: NULL]
+    objectForKey: NSFileSystemFreeSize] unsignedLongLongValue];
+  int field = 0;
+
+  [[NSFileManager defaultManager] removeItemAtPath: listing error: NULL];
+  /* The fifth field of the line is the size. */
+  for (NSString *word in [line componentsSeparatedByString: @" "])
+    {
+      if ([word length] && ++field == 5)
+        {
+          size = [word longLongValue];
+          break;
+        }
+    }
+  return !listed || space == 0 || space > size + 50 * 1000 * 1000;
+}
+
 /* Makes the file the backend wants out of what came. */
 - (BOOL) make: (NSDictionary *)item from: (NSString *)source
 {
@@ -304,6 +332,10 @@ static NSString *Trouble(int status, NSString *what)
   NSString *out = [to stringByAppendingString: @".unpacked"];
 
   [files removeItemAtPath: out error: NULL];
+  if (member != nil && ![self room: member in: source])
+    {
+      return NO;
+    }
   @synchronized (self)
     {
       part = nil;

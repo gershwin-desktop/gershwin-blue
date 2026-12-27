@@ -14,7 +14,18 @@
 #define INFINITE_MAC @"https://raw.githubusercontent.com/mihaip/" \
   @"infinite-mac/176bc6cf402a937a32606e3d37883fcfe68fde34/"
 static NSString * const RomURL = INFINITE_MAC @"src/Data/Quadra-650.rom";
-static NSString * const DiskURL = INFINITE_MAC @"Images/System%207.5.5%20HD.dsk";
+
+/* The systems on offer, the default first.  "file" is the disk's name in the
+   backend's folder. */
+static const struct { NSString *name, *file, *path, *sha256; int size; }
+Systems[] = {
+  { @"7.5.5", @"Mac OS.dsk", @"Images/System%207.5.5%20HD.dsk",
+    @"dff9fd33ff50b7d748fb6a5aab68c9ed67e9796c4714187726b63596a2445c26",
+    83886080 },
+  { @"7.5.3", @"System 7.5.3.dsk", @"Images/System%207.5.3%20HD.dsk",
+    @"9959e69bf8cc0b290fb1c82c923173beaa7ad4cba97a481eb4f9405e5e2b3371",
+    104857600 },
+};
 
 /* Mac key codes. */
 enum { ReturnKey = 36, PowerKey = 127 };
@@ -27,6 +38,7 @@ enum { ReturnKey = 36, PowerKey = 127 };
   const BlueEmuAPI *emu;
   NSDate *finderSince;
   BOOL up;
+  int chosen;
 }
 
 - (instancetype) init
@@ -48,6 +60,24 @@ enum { ReturnKey = 36, PowerKey = 127 };
   return emu;
 }
 
+- (NSArray *) systems
+{
+  NSMutableArray *names = [NSMutableArray array];
+
+  for (unsigned i = 0; i < sizeof(Systems) / sizeof(Systems[0]); i++)
+    {
+      [names addObject: Systems[i].name];
+    }
+  return names;
+}
+
+- (void) useSystem: (NSString *)system
+{
+  NSUInteger i = [[self systems] indexOfObject: system];
+
+  chosen = i == NSNotFound ? 0 : (int)i;
+}
+
 - (NSArray *) downloads
 {
   return @[
@@ -55,10 +85,10 @@ enum { ReturnKey = 36, PowerKey = 127 };
        @"sha256":
          @"05ad753fb594e656cf078023ec189e09e2a7655a780de993b75b8c51ed6b09ca",
        @"size": @1048576 },
-    @{ @"file": @"Mac OS.dsk", @"what": @"System 7.5 disk", @"url": DiskURL,
-       @"sha256":
-         @"dff9fd33ff50b7d748fb6a5aab68c9ed67e9796c4714187726b63596a2445c26",
-       @"size": @83886080 } ];
+    @{ @"file": Systems[chosen].file, @"what": @"disk",
+       @"url": [INFINITE_MAC stringByAppendingString: Systems[chosen].path],
+       @"sha256": Systems[chosen].sha256,
+       @"size": @(Systems[chosen].size) } ];
 }
 
 - (BOOL) readsMFS
@@ -78,9 +108,10 @@ enum { ReturnKey = 36, PowerKey = 127 };
 
 - (NSString *) downloadQuestion
 {
-  return @"It needs a 68k Mac ROM and a System 7.5 disk, which are not on "
-    @"this computer. Blue can download them from Infinite Mac "
-    @"(about 85 MB).";
+  return [NSString stringWithFormat: @"It needs a 68k Mac ROM and a System %@ "
+    @"disk, which are not on this computer. Blue can download them from "
+    @"Infinite Mac (about %d MB).", Systems[chosen].name,
+    Systems[chosen].size / 1000000 + 1];
 }
 
 - (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
@@ -96,7 +127,7 @@ enum { ReturnKey = 36, PowerKey = 127 };
     @"modelid 14\ncpu 4\nfpu true\nether slirp\nnogui true\nnocdrom true\n"
     @"ignoresegv true\nidlewait true\n",
     [folder stringByAppendingPathComponent: @"Mac OS ROM"],
-    [folder stringByAppendingPathComponent: @"Mac OS.dsk"],
+    [folder stringByAppendingPathComponent: Systems[chosen].file],
     shared, (int)screen.width, (int)screen.height];
   for (NSString *drive in drives)
     {

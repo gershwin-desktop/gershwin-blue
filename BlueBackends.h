@@ -16,8 +16,13 @@ extern const BlueEmuAPI *blueEmu;
 NSArray *BlueBackendNames(void);
 /* The default holding the system chosen for a backend. */
 NSString *BlueSystemDefault(id<BlueBackend> backend);
-/* Every system that can be started, with any backend: dictionaries with
-   "title", "backend" and, where the backend has several, "system". */
+/*
+ * Every system that can be started, with each backend that can start it:
+ * dictionaries with "title" (the system and its version), "backend", "runsOn"
+ * (the processor and emulator, to show) and, where the backend has several,
+ * "system".  Those of one title follow each other, the default first.  What
+ * identifies one is the pair of "backend" and "system".
+ */
 NSArray *BlueStartupSystems(void);
 /* Makes it the one that the next start of Blue uses. */
 void BlueChooseStartupSystem(NSDictionary *system);

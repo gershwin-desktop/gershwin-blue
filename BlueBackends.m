@@ -42,14 +42,27 @@ NSString *BlueSystemDefault(id<BlueBackend> backend)
   return SystemKey([backend name]);
 }
 
+/* The version a system's title ends in, "0" where it has none that counts. */
+static NSString *Version(NSString *title)
+{
+  return [title hasPrefix: @"Mac OS "] || [title hasPrefix: @"System "]
+    ? [[title componentsSeparatedByString: @" "] lastObject] : @"0";
+}
+
 NSArray *BlueStartupSystems(void)
 {
-  NSMutableArray *all = [NSMutableArray array];
-
-  /* PowerPC, then 68k, then the rest; names not listed come last. */
+  /* The order is that of choice where several can start a system. */
   NSArray *order = @[ @"SheepRazor", @"DingusPPC", @"BasiliskII", @"MiniVMac",
                       @"Previous", @"Executor2000" ];
+  NSDictionary *runsOn = @{
+    @"SheepRazor": @"PowerPC (SheepRazor)",
+    @"DingusPPC": @"PowerPC G3 (DingusPPC)",
+    @"BasiliskII": @"68k (Basilisk II)",
+    @"MiniVMac": @"68k (Mini vMac)",
+    @"Previous": @"68k (Previous)",
+    @"Executor2000": @"68k (Executor 2000)" };
   NSMutableArray *names = [NSMutableArray array];
+  NSMutableArray *all = [NSMutableArray array];
 
   for (NSString *name in order)
     {
@@ -74,21 +87,44 @@ NSArray *BlueStartupSystems(void)
       NSArray *systems = [[bundle infoDictionary]
                            objectForKey: @"BlueSystems"];
 
-      if ([systems count] == 0)
+      for (NSString *system in [systems count] ? systems : @[ name ])
         {
-          [all addObject: @{ @"title": name, @"backend": name }];
-        }
-      for (NSString *system in systems)
-        {
-          /* A bare number is a version of the system SheepRazor runs. */
-          NSString *title = [system intValue] > 0
-            ? [@"Mac OS " stringByAppendingString: system] : system;
+          /* A bare number is a version of the Mac's system. */
+          NSString *title = [system intValue] == 0 ? system
+            : [([system hasPrefix: @"7.5"] ? @"System " : @"Mac OS ")
+                stringByAppendingString: system];
+          NSMutableDictionary *entry = [NSMutableDictionary
+            dictionaryWithObjectsAndKeys: title, @"title", name, @"backend",
+              [runsOn objectForKey: name] ?: name, @"runsOn", nil];
 
-          [all addObject: [systems count] > 1
-            ? @{ @"title": title, @"backend": name, @"system": system }
-            : @{ @"title": title, @"backend": name }];
+          if ([systems count] > 1)
+            {
+              [entry setObject: system forKey: @"system"];
+            }
+          /* System 7.5.5 is at home on a 68k Mac, so that comes first. */
+          NSUInteger at = [all count];
+          for (NSUInteger i = 0; i < [all count]; i++)
+            {
+              if ([[[all objectAtIndex: i] objectForKey: @"title"]
+                    isEqualToString: title])
+                {
+                  at = [name isEqualToString: @"BasiliskII"]
+                    && [system isEqualToString: @"7.5.5"] ? i : i + 1;
+                  if (at == i)
+                    {
+                      break;
+                    }
+                }
+            }
+          [all insertObject: entry atIndex: at];
         }
     }
+  /* Newest first; what has no version keeps its place after the rest. */
+  [all sortWithOptions: NSSortStable usingComparator: ^(id a, id b) {
+      return [Version([b objectForKey: @"title"])
+               compare: Version([a objectForKey: @"title"])
+               options: NSNumericSearch];
+    }];
   return all;
 }
 

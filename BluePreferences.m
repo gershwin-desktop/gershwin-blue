@@ -56,6 +56,7 @@ NSString * const BlueMenuBarGershwin = @"native";
   NSWindow *window;
   NSPopUpButton *choice;
   NSPopUpButton *system;
+  NSPopUpButton *runs;
   NSArray *systems;
   BlueStorage *storage;
 }
@@ -110,6 +111,35 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
     items: [[_delegate backend] downloads]];
 }
 
+/* Those that can start the system of this title. */
+- (NSArray *) waysToStart: (NSString *)title
+{
+  NSMutableArray *ways = [NSMutableArray array];
+
+  for (NSDictionary *s in systems)
+    {
+      if ([[s objectForKey: @"title"] isEqualToString: title])
+        {
+          [ways addObject: s];
+        }
+    }
+  return ways;
+}
+
+/* Lists what the chosen system runs on; "way" is the one selected. */
+- (void) showWaysOf: (NSDictionary *)way
+{
+  NSArray *ways = [self waysToStart: [way objectForKey: @"title"]];
+
+  [runs removeAllItems];
+  for (NSDictionary *s in ways)
+    {
+      [runs addItemWithTitle: [s objectForKey: @"runsOn"]];
+    }
+  [runs selectItemWithTitle: [way objectForKey: @"runsOn"]];
+  [runs setEnabled: [ways count] > 1];
+}
+
 /* The one that is running, or about to. */
 - (void) selectSystem
 {
@@ -117,18 +147,19 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
   NSString *backend = [defaults stringForKey: BlueBackendDefault]
     ?: [[_delegate backend] name];
   NSString *chosen = [backend isEqualToString: [[_delegate backend] name]]
-    ? BlueBackendSystem([_delegate backend]) : nil;
+    ? BlueBackendSystem([_delegate backend])
+    : [defaults stringForKey: [@"BlueSystem-" stringByAppendingString:
+                                               backend]];
 
-  for (NSUInteger i = 0; i < [systems count]; i++)
+  for (NSDictionary *s in systems)
     {
-      NSDictionary *s = [systems objectAtIndex: i];
-
       if ([[s objectForKey: @"backend"] isEqualToString: backend]
           && ([s objectForKey: @"system"] == nil
               || chosen == nil
               || [[s objectForKey: @"system"] isEqualToString: chosen]))
         {
-          [system selectItemAtIndex: i];
+          [system selectItemWithTitle: [s objectForKey: @"title"]];
+          [self showWaysOf: s];
           return;
         }
     }
@@ -144,7 +175,7 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
 
   systems = BlueStartupSystems();
   several = [systems count] > 1;
-  height = 168 + (several ? 56 : 0) + (frames ? 26 : 0);
+  height = 168 + (several ? 88 : 0) + (frames ? 26 : 0);
   window = [[NSWindow alloc]
     initWithContentRect: NSMakeRect(0, 0, Width, height)
               styleMask: NSTitledWindowMask | NSClosableWindowMask
@@ -163,12 +194,22 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
         initWithFrame: NSMakeRect(Field, y, FieldWidth, 22) pullsDown: NO];
       for (NSDictionary *s in systems)
         {
-          [system addItemWithTitle: [s objectForKey: @"title"]];
+          if ([system indexOfItemWithTitle: [s objectForKey: @"title"]] < 0)
+            {
+              [system addItemWithTitle: [s objectForKey: @"title"]];
+            }
         }
-      [self selectSystem];
       [system setTarget: self];
       [system setAction: @selector(system:)];
       [[window contentView] addSubview: system];
+      y -= 32;
+      [self label: NSLocalizedString(@"Runs on:", @"") at: y];
+      runs = [[BluePopUp alloc]
+        initWithFrame: NSMakeRect(Field, y, FieldWidth, 22) pullsDown: NO];
+      [runs setTarget: self];
+      [runs setAction: @selector(runs:)];
+      [[window contentView] addSubview: runs];
+      [self selectSystem];
       NSTextField *note = [self text:
         NSLocalizedString(@"Used the next time Blue starts.", @"")
         frame: NSMakeRect(Field - 2, y - 24, FieldWidth, 18)];
@@ -262,7 +303,17 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
 
 - (void) system: (id)sender
 {
-  BlueChooseStartupSystem([systems objectAtIndex: [system indexOfSelectedItem]]);
+  NSDictionary *way = [[self waysToStart: [system titleOfSelectedItem]]
+                        firstObject];
+
+  [self showWaysOf: way];
+  BlueChooseStartupSystem(way);
+}
+
+- (void) runs: (id)sender
+{
+  BlueChooseStartupSystem([[self waysToStart: [system titleOfSelectedItem]]
+                            objectAtIndex: [runs indexOfSelectedItem]]);
 }
 
 - (void) frames: (id)sender
