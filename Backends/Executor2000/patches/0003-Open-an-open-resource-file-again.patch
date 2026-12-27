@@ -1,0 +1,14 @@
+Opening an open resource file again gives the same reference number also
+with the usual permission (fsCurPerm, 0), as OpenResFile() asks for it.
+
+--- a/src/res/resOpen.cpp
++++ b/src/res/resOpen.cpp
+@@ -604,7 +604,7 @@
+         cpb.hFileInfo.ioFDirIndex = 0;
+         cpb.hFileInfo.ioDirID = dirid;
+         if((ROMlib_setreserr(PBGetCatInfo(&cpb, 0))) == noErr
+-           && perm > fsRdPerm)
++           && perm != fsRdPerm)
+         {
+             INTEGER fref;
+ 

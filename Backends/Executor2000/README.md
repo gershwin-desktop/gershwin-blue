@@ -62,8 +62,9 @@ shapes.
 A window that was covered when it appeared shows white where it was covered
 until it is brought to the front.
 
-In one game that covers the whole screen, a dialog over its window was drawn
-behind it by the window manager; the whole-screen view shows it.
+A dialog of a game whose window covers the whole screen can be drawn behind
+that window by the window manager, although it is stacked in front; the
+whole-screen view shows it.
 
 A large word processor tried here starts only once: after it has written its
 preferences, Executor crashes when it is started again, and Blue quits.  The
