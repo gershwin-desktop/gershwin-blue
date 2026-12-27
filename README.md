@@ -203,10 +203,9 @@ scratch copy, redo that one change there, and save it again with
 ## The DingusPPC backend
 
 It emulates the hardware of a G3 desktop computer and starts 9.2.2, 9.1 or 8.6,
-as chosen in Preferences. The guest's screen is one window with its own menus.
-Separate windows, menus in Gershwin's menu bar, drag and drop, opening files,
-the clipboard, networking, and disks and CDs from the library are not
-available with it. It gets a copy of the shared folder as a disk of its own,
+as chosen in Preferences. Each of its windows is a window of its own, with its
+menus in Gershwin's menu bar. Drag and drop, opening files, the clipboard,
+networking, and disks and CDs from the library are not available with it. It gets a copy of the shared folder as a disk of its own,
 made when it starts, and what changed there is copied back afterwards: neither
 side sees the other's changes in between. A host file changed meanwhile is
 kept, with the guest's beside it as "(from Mac)", and what the guest threw

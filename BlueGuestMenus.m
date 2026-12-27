@@ -34,9 +34,10 @@
 /* A window record's kind, after its port, and that of dialogs and alerts. */
 #define WINDOW_KIND 108
 #define DIALOG_KIND 2
-/* Command, and a key that types nothing and no menu uses (F13). */
 #define MAC_COMMAND 0x37
-#define MAC_F13 0x69
+/* The key beside the 1 on a European keyboard: it types a section sign, which
+   no menu has.  Not a function key, which some systems answer with a dialog. */
+#define MAC_SECTION 0x0a
 /* Longer than a double click, so that typing and clicking go on undisturbed. */
 #define REST 0.7
 /* That record: a header, whose first word is the offset of the deepest open
@@ -324,8 +325,8 @@ void BlueGuestRefreshMenus(void)
       return;
     }
   blueEmu->Key(MAC_COMMAND, 1);
-  blueEmu->Key(MAC_F13, 1);
-  blueEmu->Key(MAC_F13, 0);
+  blueEmu->Key(MAC_SECTION, 1);
+  blueEmu->Key(MAC_SECTION, 0);
   blueEmu->Key(MAC_COMMAND, 0);
 }
 
