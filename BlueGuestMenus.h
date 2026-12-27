@@ -21,6 +21,10 @@ NSArray *BlueGuestReadMenus(void);
    nil when there is none. */
 NSString *BlueGuestFrontName(NSArray *menus);
 
+/* The same, or without an Application menu among "menus" (a system that runs
+   one program at a time) the running program's name. */
+NSString *BlueGuestAppName(NSArray *menus);
+
 /*
  * Applications enable and check their items only as a menu is about to be used,
  * so what is read lags behind.  Say so after input or a change of application,

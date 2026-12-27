@@ -61,6 +61,7 @@ static void Vanish(NSWindow *w)
   NSWindow *window;
   NSTimer *timer;
   __weak id preferencesTarget;
+  NSString *front;          /* the application whose menus are shown */
 }
 
 - (instancetype) initWithPreferencesTarget: (id)target
@@ -403,12 +404,13 @@ static void Line(NSMenu *menu)
       return;
     }
   /* Another application: its menus are as it last left them. */
-  NSString *name = BlueGuestFrontName(now);
-  if (name && ![name isEqualToString: BlueGuestFrontName(menus)])
+  NSString *name = BlueGuestAppName(now);
+  if (name && ![name isEqualToString: front])
     {
       BlueGuestMenusStale();
     }
   menus = now;
+  front = name;
   volumes = disks;
   running = others;
 

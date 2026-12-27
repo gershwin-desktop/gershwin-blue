@@ -9,6 +9,7 @@
 #include "sound.h"
 
 #include <MemoryMgr.h>
+#include <base/emulator_thread.h>
 #include <rsys/keyboard.h>
 
 #include <algorithm>
@@ -133,6 +134,9 @@ void BlueVideoDriver::runEventLoop()
                            they are resumed. */
                         callbacks_->resumeEvent(true);
                         break;
+                    case BlueSelectWindow:
+                        select_ = message.a;
+                        break;
                     case BlueQuit:
                         callbacks_->requestQuit();
                         break;
@@ -149,6 +153,12 @@ void BlueVideoDriver::runEventLoop()
         if(std::chrono::steady_clock::now() >= next)
         {
             publish();
+            /* Windows are read where the guest's memory holds still. */
+            if(!posted_.exchange(true))
+                runOnEmulatorThread([this] {
+                    publishWindows();
+                    posted_ = false;
+                });
             next = std::chrono::steady_clock::now() + std::chrono::milliseconds(30);
         }
     }

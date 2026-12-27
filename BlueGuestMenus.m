@@ -164,6 +164,13 @@ NSString *BlueGuestFrontName(NSArray *menus)
   return nil;
 }
 
+NSString *BlueGuestAppName(NSArray *menus)
+{
+  NSString *name = BlueGuestFrontName(menus) ?: RunningName();
+
+  return [name length] > 0 ? name : nil;
+}
+
 /*
  * The MenuList: a word giving the offset of the last menu of the menu bar, two
  * more words, then a handle and left edge per menu.  Submenus follow: a word

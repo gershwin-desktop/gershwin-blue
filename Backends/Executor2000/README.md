@@ -11,9 +11,25 @@ options and JSON development files, and ALSA's.
 The emulator runs as a process of its own (in the bundle's Resources), not
 inside Blue; `Emulator/blue_shm.h` says why and how the two talk.
 
-The guest is one screen in a window, with its own menus.  It sees two volumes:
-the shared one and "Blue System", which holds its System Folder.  Start
-programs by opening them in its file browser.
+Each guest window is a Gershwin window, the program's menus are in Gershwin's
+menu bar under its name, and the running program has its Dock icon.  The guest
+sees two volumes: the shared one and "Blue System", which holds its System
+Folder.  It runs one program at a time: start programs by opening them in its
+file browser, whose windows come back when the program quits.
+
+To see the guest's whole screen in one window instead, as some games may
+need:
+
+    defaults write Blue BlueExecutorWholeScreen YES
+
+### How the windows are reported
+
+`Emulator/front/windows.cpp` reads the guest's window list and open menus on
+the emulator's thread and keeps a picture of each window, what another one
+covers as last seen.  Menus of the menu bar are left out of the pictures, as
+Blue shows them itself; a pop-up menu is a window of its own.  Menus and
+window records are read straight from Executor's memory
+(`process_vm_readv`), as with the other backends.
 
 ## Shared files
 
@@ -37,11 +53,17 @@ reaches the host after Command-C or Command-X, not after a menu's Copy when the
 program keeps a clipboard of its own.  Quit ends a program that asks whether to
 save after five seconds, losing what was not saved.
 
-Not offered: a window for each guest window, Gershwin's menu bar, opening a
-file from Gershwin, disks and CDs from the library, system versions, network,
-PowerPC-only programs, and the guest's own pointer shapes.
+Not offered: opening a file from Gershwin, disks and CDs from the library,
+system versions, network, PowerPC-only programs, and the guest's own pointer
+shapes.
 
-## Known problem
+## Known problems
+
+A window that was covered when it appeared shows white where it was covered
+until it is brought to the front.
+
+In one game that covers the whole screen, a dialog over its window was drawn
+behind it by the window manager; the whole-screen view shows it.
 
 A large word processor tried here starts only once: after it has written its
 preferences, Executor crashes when it is started again, and Blue quits.  The

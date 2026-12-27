@@ -6,8 +6,9 @@
 
 /*
  * The backend around Executor 2000, which reimplements the classic system
- * rather than running one: it needs no ROM and no disk, and its guest is one
- * screen.
+ * rather than running one: it needs no ROM and no disk.  Its windows are
+ * shown one by one, or, with the BlueExecutorWholeScreen default set, its
+ * screen in one window.
  */
 
 #import "BlueBackend.h"
@@ -53,7 +54,8 @@
 
 - (BOOL) showsWholeScreen
 {
-  return YES;
+  return [[NSUserDefaults standardUserDefaults]
+           boolForKey: @"BlueExecutorWholeScreen"];
 }
 
 - (BOOL) readsMFS
@@ -80,12 +82,14 @@
     }
   [[NSFileManager defaultManager] createDirectoryAtPath: vm
     withIntermediateDirectories: YES attributes: nil error: NULL];
-  /* Blue shows the guest's screen at its own size in a window, so leave the
-     window some of the host's screen. */
+  /* A whole screen shown at its own size in a window leaves that window
+     some of the host's screen. */
+  CGFloat part = [self showsWholeScreen] ? 0.75 : 1;
+
   BlueExecutorConfigure([program fileSystemRepresentation],
                         [shared fileSystemRepresentation],
-                        MAX((int)(screen.width * 0.75), 512),
-                        MAX((int)(screen.height * 0.75), 342));
+                        MAX((int)(screen.width * part), 512),
+                        MAX((int)(screen.height * part), 342));
   if (!emu->Start([vm fileSystemRepresentation]))
     {
       return @"The emulator could not be started.";

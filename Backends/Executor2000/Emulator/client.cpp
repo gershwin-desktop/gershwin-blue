@@ -5,8 +5,9 @@
  */
 
 /*
- * The calls of BlueEmu.h for Executor, which shows its guest as one screen:
- * those about guest windows, files and memory do nothing.
+ * The calls of BlueEmu.h for Executor.  Executor publishes its screen, windows
+ * and running program; guest memory is read out of its process.  Opening a
+ * file from Blue does nothing.
  */
 
 #include "BlueEmu.h"
@@ -20,6 +21,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/uio.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -41,6 +43,14 @@ static std::mutex frameLock, inputLock;
 static std::vector<uint32_t> frame;
 static uint32_t frameSerial;
 static int frameWidth, frameHeight;
+/* The windows as last read, and their pixels. */
+struct Windows
+{
+    uint32_t count;
+    BlueSharedWindow window[BlueWindowMax];
+};
+static Windows windows;
+static std::vector<uint32_t> pool;
 
 void BlueExecutorConfigure(const char *path, const char *sharedFolder,
                            int width, int height)
@@ -66,7 +76,7 @@ int BlueEmuStart(const char *vmdir)
     if(child > 0)
         return 1;
 
-    size_t size = sizeof(BlueShared) + (size_t)screenWidth * screenHeight * 4;
+    size_t size = BlueSharedSize(screenWidth, screenHeight);
     int memoryFD = memfd_create("blue-executor", MFD_CLOEXEC);
     int sockets[2];
 
@@ -197,11 +207,71 @@ uint32_t BlueEmuSerial(void)
     return memory ? memory->serial.load() : 0;
 }
 
+/* Copies what Executor published under "sequence", if it can be had whole. */
+template <typename Read>
+static bool readWhole(std::atomic<uint32_t> &sequence, Read read)
+{
+    for(int tries = 0; tries < 20; tries++)
+    {
+        uint32_t before = sequence.load(std::memory_order_acquire);
+
+        if(before & 1)
+        {
+            usleep(1000);
+            continue;
+        }
+        read();
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if(sequence.load() == before)
+            return true;
+    }
+    return false;
+}
+
+static void readWindows(void)
+{
+    BlueSharedWindows *from = BlueWindowList(memory);
+    size_t room = BluePoolPixels(screenWidth, screenHeight);
+    static Windows now;
+    static std::vector<uint32_t> pixels;
+
+    bool whole = readWhole(from->sequence, [&] {
+        size_t used = 0;
+
+        now.count = std::min(from->count, (uint32_t)BlueWindowMax);
+        memcpy(now.window, from->window, now.count * sizeof(BlueSharedWindow));
+        for(uint32_t i = 0; i < now.count; i++)
+        {
+            const BlueSharedWindow &w = now.window[i];
+            size_t end = (size_t)w.offset + (size_t)std::max(w.w, 0) * std::max(w.h, 0);
+
+            if(w.w <= 0 || w.h <= 0 || end > room)
+                now.count = i;
+            else
+                used = std::max(used, end);
+        }
+        pixels.assign(BluePool(memory), BluePool(memory) + used);
+    });
+    if(whole)
+    {
+        windows = now;
+        pool.swap(pixels);
+    }
+}
+
 void BlueEmuLock(void)
 {
     frameLock.lock();
-    if(!memory || memory->serial.load() == frameSerial)
+    if(!memory)
         return;
+
+    /* Taken before anything is read: what comes meanwhile is read next
+       time. */
+    uint32_t serial = memory->serial.load();
+
+    if(serial == frameSerial)
+        return;
+    readWindows();
     for(int tries = 0; tries < 20; tries++)
     {
         uint32_t before = memory->sequence.load(std::memory_order_acquire);
@@ -211,7 +281,6 @@ void BlueEmuLock(void)
             usleep(1000);
             continue;
         }
-        uint32_t serial = memory->serial.load();
         uint32_t width = std::min(memory->width, memory->maxWidth);
         uint32_t height = std::min(memory->height, memory->maxHeight);
 
@@ -293,11 +362,110 @@ void BlueEmuSetPaused(int paused)
         kill(child, paused ? SIGSTOP : SIGCONT);
 }
 
-int BlueEmuWindows(BlueEmuWindow *, int) { return 0; }
-const uint32_t *BlueEmuWindowPixels(uint32_t, int *, int *, uint32_t *) { return nullptr; }
-void BlueEmuSelectWindow(uint32_t, uint32_t) {}
+int BlueEmuWindows(BlueEmuWindow *out, int max)
+{
+    int n = std::min<int>(windows.count, max);
+    uint32_t layer = 0;
+
+    if(memory)
+        layer = BlueWindowList(memory)->partition;
+    for(int i = 0; i < n; i++)
+    {
+        const BlueSharedWindow &w = windows.window[i];
+        BlueEmuWindow &to = out[i];
+
+        to.address = w.address;
+        to.layer = layer;
+        to.x = w.x;
+        to.y = w.y;
+        to.w = w.w;
+        to.h = w.h;
+        to.contentTop = w.contentTop;
+        to.hilited = w.hilited;
+        to.floating = w.floating;
+        memcpy(to.title, w.title, sizeof(to.title));
+        to.title[sizeof(to.title) - 1] = 0;
+    }
+    return n;
+}
+
+const uint32_t *BlueEmuWindowPixels(uint32_t address, int *w, int *h, uint32_t *version)
+{
+    for(uint32_t i = 0; i < windows.count; i++)
+    {
+        const BlueSharedWindow &window = windows.window[i];
+
+        if(window.address == address)
+        {
+            *w = window.w;
+            *h = window.h;
+            *version = window.version;
+            return pool.data() + window.offset;
+        }
+    }
+    return nullptr;
+}
+
+void BlueEmuSelectWindow(uint32_t address, uint32_t)
+{
+    send(BlueSelectWindow, address);
+}
+
 void BlueEmuOpen(const char *) {}
-int BlueEmuPeek(uint32_t, void *, uint32_t) { return 0; }
+
+/* Out of Executor's process, which is Blue's own child. */
+int BlueEmuPeek(uint32_t address, void *out, uint32_t length)
+{
+    if(!memory || child <= 0)
+        return 0;
+
+    BlueSharedWindows *ranges = BlueWindowList(memory);
+    int range = address >> 30;
+    uint64_t within = address & 0x3FFFFFFF;
+
+    if(within + length > ranges->size[range])
+        return 0;
+
+    iovec local = { out, length };
+    iovec remote = { reinterpret_cast<void *>(address + ranges->offset[range]), length };
+
+    return process_vm_readv(child, &local, 1, &remote, 1, 0) == (ssize_t)length;
+}
+
+/* Executor runs one program at a time. */
+int BlueEmuApps(BlueEmuApp *out, int max)
+{
+    if(!memory || max < 1 || input < 0)
+        return 0;
+
+    BlueSharedWindows *from = BlueWindowList(memory);
+    bool whole = readWhole(from->sequence, [&] {
+        out->id = from->id;
+        memcpy(out->name, from->name, sizeof(out->name));
+        out->name[sizeof(out->name) - 1] = 0;
+        out->finder = from->finder;
+        out->partition = from->partition;
+        out->partitionSize = from->partitionSize;
+        out->path[0] = 0;
+        out->iconSize = std::min<int>(std::max<int>(from->iconSize, 0), BlueIconSide);
+        memcpy(out->icon, from->icon, (size_t)out->iconSize * out->iconSize * 4);
+    });
+    return whole && out->id != 0;
+}
+
+/* It is always in front. */
+void BlueEmuFrontApp(uint64_t) {}
+
+/* Command-Q, as the program's own menu would. */
+void BlueEmuQuitApp(uint64_t)
+{
+    enum { Command = 0x37, Q = 0x0C };
+
+    send(BlueKey, Command, 1);
+    send(BlueKey, Q, 1);
+    send(BlueKey, Q, 0);
+    send(BlueKey, Command, 0);
+}
 
 #define BLUE_EMU_CRASHED
 #include "BlueEmuAPI.cpp"
