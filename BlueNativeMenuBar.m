@@ -7,6 +7,7 @@
 #import "BlueNativeMenuBar.h"
 #import "BlueGuestMenus.h"
 #import "BlueDiskImages.h"
+#import "BlueInstances.h"
 #import "BlueLibrary.h"
 #import "BlueWindows.h"
 
@@ -55,6 +56,7 @@ static void Vanish(NSWindow *w)
 {
   NSArray *menus;
   NSArray *volumes;     /* the names of the Mac's mounted disks */
+  NSString *running;    /* which environments run, as the menu shows it */
   unsigned ticks;
   NSWindow *window;
   NSTimer *timer;
@@ -106,6 +108,7 @@ static void Vanish(NSWindow *w)
                                  keyEquivalent: @""]];
     }
   BlueDiskImagesMenu(blue);
+  BlueInstancesAddMenu(blue);
   item = (NSMenuItem *)[blue addItemWithTitle: @"Show Blue Menu Bar"
                                        action: @selector(useBlueMenuBar:)
                                 keyEquivalent: @""];
@@ -392,7 +395,10 @@ static void Line(NSMenu *menu)
   /* Disks come and go rarely: look once a second. */
   NSArray *disks = ticks++ % 10 == 0 ? BlueLibraryVolumeNames() : volumes;
 
-  if ([now count] == 0 || ([now isEqual: menus] && [disks isEqual: volumes]))
+  NSString *others = ticks % 10 == 1 ? BlueInstancesState() : running;
+
+  if ([now count] == 0 || ([now isEqual: menus] && [disks isEqual: volumes]
+                           && [others isEqual: running]))
     {
       return;
     }
@@ -404,6 +410,7 @@ static void Line(NSMenu *menu)
     }
   menus = now;
   volumes = disks;
+  running = others;
 
   NSMenu *main = [self mainMenu];
   NSDictionary *quit = nil;

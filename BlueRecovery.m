@@ -5,8 +5,14 @@
  */
 
 #import "BlueRecovery.h"
+#import "BlueInstances.h"
 
-static NSString * const ResetDefault = @"BlueResetDisk";
+/* One for each environment, as several may run. */
+static NSString *ResetDefault(void)
+{
+  return [@"BlueResetDisk-"
+           stringByAppendingString: BlueInstanceBackend()];
+}
 
 BOOL BlueRecoveryConfirmReset(BlueDownload *files)
 {
@@ -61,18 +67,18 @@ BlueRecoveryChoice BlueRecoveryAsk(BOOL whileStarting, BlueDownload *files)
 
 void BlueRecoveryWantReset(void)
 {
-  [[NSUserDefaults standardUserDefaults] setBool: YES forKey: ResetDefault];
+  [[NSUserDefaults standardUserDefaults] setBool: YES forKey: ResetDefault()];
   [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
 BOOL BlueRecoveryTakeReset(void)
 {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-  BOOL wanted = [defaults boolForKey: ResetDefault];
+  BOOL wanted = [defaults boolForKey: ResetDefault()];
 
   if (wanted)
     {
-      [defaults removeObjectForKey: ResetDefault];
+      [defaults removeObjectForKey: ResetDefault()];
       [defaults synchronize];
     }
   return wanted;

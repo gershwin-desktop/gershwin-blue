@@ -10,6 +10,7 @@
 #import "BlueClipboard.h"
 #import "BlueBackends.h"
 #import "BlueDiskImages.h"
+#import "BlueInstances.h"
 #import "BlueFiles.h"
 #import "BlueGuest.h"
 #import "BlueIdle.h"
@@ -171,6 +172,7 @@ static BOOL ShiftHeld(void)
       [blue addItemWithTitle: @"Disks and CDs..."
                       action: @selector(showLibrary:) keyEquivalent: @""];
     }
+  BlueInstancesAddMenu(blue);
   [blue addItemWithTitle: @"Quit" action: @selector(terminate:)
            keyEquivalent: @"q"];
   [main setSubmenu: blue
@@ -539,6 +541,16 @@ static BOOL ShiftHeld(void)
 
 - (void) applicationDidFinishLaunching: (NSNotification *)note
 {
+  __weak BlueController *weakSelf = self;
+
+  BlueInstanceRunsSystem([backend name], loadedSystem);
+  BlueInstanceListen([backend name], ^(NSString *path) {
+      [NSApp activateIgnoringOtherApps: YES];
+      if (path != nil)
+        {
+          [weakSelf application: NSApp openFile: path];
+        }
+    });
   preferences = [[BluePreferences alloc] init];
   [preferences setDelegate: self];
   if (waiting)
@@ -558,8 +570,8 @@ static BOOL ShiftHeld(void)
 }
 
 /*
- * A program kept in the Dock belongs to another environment: one Blue runs one
- * at a time, so it asks to start again with that one.  The guest is shut down
+ * A program kept in the Dock belongs to another system of this backend, which
+ * runs one at a time, so it asks to start again with that one.  The guest is shut down
  * as for Quit, so that its programs can ask about unsaved work.
  */
 - (void) switchAsked: (NSNotification *)note
@@ -769,6 +781,13 @@ int main(int argc, const char **argv)
         {
           NSLog(@"Blue: no backend is built into this Blue.app");
           return 1;
+        }
+      /* The environment asked for may be running: hand over to it. */
+      if (!BlueInstanceClaim([backend name]))
+        {
+          return BlueInstanceHandOver([backend name],
+                   [[NSUserDefaults standardUserDefaults]
+                     stringForKey: @"GSFilePath"]) ? 0 : 1;
         }
       BlueController *controller = [[BlueController alloc] initWithBackend: backend];
       [NSApp setDelegate: (id)controller];

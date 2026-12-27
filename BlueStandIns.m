@@ -79,7 +79,10 @@ static const NSTimeInterval Opening = 90;
       opening = [[NSMutableArray alloc] init];
       calling = [[NSMutableArray alloc] init];
       folder = [support stringByAppendingPathComponent: @"StandIns"];
-      socketPath = [support stringByAppendingPathComponent: @"StandIns.sock"];
+      /* One for each backend, as each may have a Blue running. */
+      socketPath = [support stringByAppendingPathComponent:
+        [NSString stringWithFormat: @"StandIns-%@.sock",
+          [running objectForKey: BlueEnvironmentBackend]]];
       listening = -1;
     }
   return self;

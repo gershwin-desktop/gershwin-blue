@@ -38,14 +38,30 @@ static void Tell(NSString *what)
     }
 }
 
-/* A connection to the Blue that runs, or -1. */
+/* Where the program belongs: the keys of BlueEnvironment.h. */
+static NSString *Info(NSString *key)
+{
+  return [[NSBundle mainBundle] objectForInfoDictionaryKey: key] ?: @"";
+}
+
+/* Bundles from before this was recorded are SheepRazor's. */
+static NSString *Backend(void)
+{
+  NSString *backend = Info(@"BlueBackend");
+
+  return [backend length] ? backend : @"SheepRazor";
+}
+
+/* A connection to the Blue that runs that backend, or -1. */
 static int Connect(void)
 {
   struct sockaddr_un address = { .sun_family = AF_UNIX };
   const char *path = [[[[NSSearchPathForDirectoriesInDomains(
       NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject]
     stringByAppendingPathComponent: @"Blue"]
-    stringByAppendingPathComponent: @"StandIns.sock"] fileSystemRepresentation];
+    stringByAppendingPathComponent:
+      [NSString stringWithFormat: @"StandIns-%@.sock", Backend()]]
+    fileSystemRepresentation];
   int fd;
 
   if (strlen(path) >= sizeof(address.sun_path))
@@ -62,12 +78,6 @@ static int Connect(void)
   return fd;
 }
 
-/* Where the program belongs: the keys of BlueEnvironment.h. */
-static NSString *Info(NSString *key)
-{
-  return [[NSBundle mainBundle] objectForInfoDictionaryKey: key] ?: @"";
-}
-
 static void StartBlue(void)
 {
   NSString *blue = [[NSBundle mainBundle]
@@ -77,25 +87,22 @@ static void StartBlue(void)
     {
       blue = @"Blue";
     }
-  NSString *backend = Info(@"BlueBackend"), *system = Info(@"BlueSystem");
+  NSString *system = Info(@"BlueSystem");
   NSString *program = [blue stringByAppendingPathComponent: @"Blue"];
 
-  /* One that is running, or starting, is left to answer; a new one is told
-     which environment to start. */
-  if ([backend length] == 0
-      || ![[NSFileManager defaultManager] isExecutableFileAtPath: program]
-      || [NSConnection rootProxyForConnectionWithRegisteredName: @"Blue"
-                                                           host: @""] != nil)
+  if (![[NSFileManager defaultManager] isExecutableFileAtPath: program])
     {
       [[NSWorkspace sharedWorkspace] launchApplication: blue];
       return;
     }
+  /* Blue starts that environment beside any other; one already running it
+     comes forward instead. */
   NSMutableArray *arguments = [NSMutableArray arrayWithObjects:
-    @"-BlueBackend", backend, nil];
+    @"-BlueBackend", Backend(), nil];
 
   if ([system length] > 0)
     {
-      [arguments addObject: [@"-BlueSystem-" stringByAppendingString: backend]];
+      [arguments addObject: [@"-BlueSystem-" stringByAppendingString: Backend()]];
       [arguments addObject: system];
     }
   [NSTask launchedTaskWithLaunchPath: program arguments: arguments];

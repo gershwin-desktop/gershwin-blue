@@ -48,8 +48,8 @@ Blue Environment** in Preferences: a new disk's window is not opened by
 itself, so open it there.
 
 With more than one built in, Preferences chooses between them, and the choice
-is used from the next start. One backend runs at a time, and each keeps its
-files in a folder of its own.
+is used from the next start. Each backend keeps its files in a folder of its
+own (see Several environments at once, below).
 
 A backend is a bundle whose principal class adopts `BlueBackend`
 (`Common/BlueBackend.h`) and which reaches its emulator through the calls in
@@ -79,7 +79,8 @@ off.
   icon in the Dock. Clicking it brings the program forward, and **Quit** on it asks the
   program to quit. Its windows show the same icon in Alt-Tab. Keep it in the
   Dock and clicking it later opens the program, starting Blue first if need
-  be, with the backend and system it was kept from. If another system is
+  be, with the backend and system it was kept from, beside any other backend.
+  If another system of the same backend is
   running, Blue asks before it restarts with that one.
 - Your files are in the environment, on a volume called Gershwin, and are
   opened and saved where they are. It shows the home folder and the other
@@ -154,6 +155,17 @@ it.
 With a UI scale factor (`GSScaleFactor`), windows, menus and the pointer are
 larger by it and the guest's screen is that much smaller, at least 640x480.
 The factor is read when Blue starts.
+
+## Several environments at once
+
+With more than one backend built in, **Environments** in the Blue menu starts
+another beside the one running, for example System 7.5 next to Mac OS 9, and
+brings a running one forward. Each is a Blue of its own: its menus show in
+Gershwin's bar while one of its windows is in front, **Quit Blue** quits only
+it, and one that crashes leaves the others running. All see the same files and
+share the clipboard. There is one for each backend, so two systems of the same
+emulator take turns. `Blue -BlueBackend <name>` starts or brings forward one,
+and with `-GSFilePath <path>` opens a file there.
 
 ## Updating the emulators
 
