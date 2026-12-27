@@ -783,6 +783,12 @@ static BOOL ShiftHeld(void)
       return;
     }
   started = YES;
+  /* A Mac's startup chime comes within the first seconds. */
+  if (BlueSuppressesBootChime() && blueEmu->SetMuted != NULL)
+    {
+      blueEmu->SetMuted(1);
+      [self performSelector: @selector(unmute) withObject: nil afterDelay: 5];
+    }
   /* Also while starting: the Mac may have something to ask. */
   if (![self wholeScreen])
     {
@@ -792,6 +798,11 @@ static BOOL ShiftHeld(void)
   bootStart = [NSDate date];
   bootTimer = [NSTimer scheduledTimerWithTimeInterval: 0.5 target: self
     selector: @selector(bootTick:) userInfo: nil repeats: YES];
+}
+
+- (void) unmute
+{
+  blueEmu->SetMuted(0);
 }
 
 - (void) stopStartup: (id)sender
@@ -1019,6 +1030,8 @@ static BOOL ShiftHeld(void)
      can stop Blue from quitting any more at this point. */
   if (blueEmu->SetMuted != NULL)
     {
+      [NSObject cancelPreviousPerformRequestsWithTarget: self
+        selector: @selector(unmute) object: nil];
       blueEmu->SetMuted(1);
     }
   [download stop];

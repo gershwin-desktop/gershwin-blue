@@ -18,6 +18,15 @@
 
 NSString * const BlueMenuBarMacOS = @"overlay";
 NSString * const BlueMenuBarGershwin = @"native";
+static NSString * const BlueBootChimeDefault = @"BlueSuppressBootChime";
+
+BOOL BlueSuppressesBootChime(void)
+{
+  id set = [[NSUserDefaults standardUserDefaults]
+             objectForKey: BlueBootChimeDefault];
+
+  return set == nil || [set boolValue];
+}
 
 @implementation BluePopUp
 /* A list that a click left open does not go away with its window by itself. */
@@ -180,7 +189,7 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
 
   systems = BlueStartupSystems();
   several = [systems count] > 1;
-  height = 296 + (several ? 88 : 0) + (frames ? 26 : 0);
+  height = 322 + (several ? 88 : 0) + (frames ? 26 : 0);
   window = [[NSWindow alloc]
     initWithContentRect: NSMakeRect(0, 0, Width, height)
               styleMask: NSTitledWindowMask | NSClosableWindowMask
@@ -265,6 +274,11 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
   [self checkbox: NSLocalizedString(@"Pause when not in use", @"")
           action: @selector(pause:)
               on: [defaults boolForKey: BluePauseDefault] at: y];
+
+  y -= 26;
+  [self checkbox: NSLocalizedString(@"Suppress boot chime", @"")
+          action: @selector(bootChime:)
+              on: BlueSuppressesBootChime() at: y];
 
   y -= 26;
   [self checkbox: NSLocalizedString(@"Use Scale Factor", @"")
@@ -421,6 +435,13 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
   [[NSUserDefaults standardUserDefaults]
     setBool: [sender state] == NSOnState
      forKey: BluePauseDefault];
+}
+
+- (void) bootChime: (id)sender
+{
+  [[NSUserDefaults standardUserDefaults]
+    setBool: [sender state] == NSOnState
+     forKey: BlueBootChimeDefault];
 }
 
 - (void) useScale: (id)sender

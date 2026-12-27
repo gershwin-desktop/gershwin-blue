@@ -77,6 +77,10 @@ answering, Blue asks whether to wait or to force a restart (SheepRazor and
 BasiliskII). What happened is in `Blue.log` in the backend's folder, with the
 run before kept; **Show Log** in Preferences opens it.
 
+The first five seconds after the emulator starts are silent, so that a Mac's
+startup chime is not heard; **Suppress boot chime** in Preferences switches
+that off.
+
 Quit, and logging out, first quit each program in the environment, in front, so
 that it can ask about unsaved work (SheepRazor and BasiliskII).
 

@@ -11,6 +11,9 @@
 extern NSString * const BlueMenuBarMacOS;    /* "overlay" */
 extern NSString * const BlueMenuBarGershwin; /* "native" */
 
+/* Whether the start of the guest is not to be heard; unless turned off. */
+BOOL BlueSuppressesBootChime(void);
+
 /*
  * A pop-up button for Blue's floating windows.  The window manager can keep a
  * floating window above the list, so the window is an ordinary one while the
