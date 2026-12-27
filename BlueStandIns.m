@@ -16,6 +16,7 @@
 #import "BlueStandIns.h"
 #import "BlueBackends.h"
 #import "BlueEnvironment.h"
+#import "BlueFiles.h"
 #import "BlueGuest.h"
 #import "BlueGuestMenus.h"
 #import "BlueIdentity.h"
@@ -38,6 +39,8 @@
 @property pid_t pid;
 @property NSTimeInterval ended;      /* 0 while it runs */
 @property NSTimeInterval asked;      /* when its program was asked for */
+@property (strong) NSMutableData *heard;    /* not yet a whole line */
+@property (strong) NSMutableArray *files;   /* waiting for the program */
 @end
 
 @implementation BlueStandInTask
@@ -221,6 +224,74 @@ static const NSTimeInterval Opening = 90;
     }
 }
 
+/* Files dropped on the icon, once there is a program to take them. */
+- (void) openFiles: (BlueStandInTask *)standIn
+{
+  if (standIn.program == 0 || [standIn.files count] == 0)
+    {
+      return;
+    }
+  NSArray *files = standIn.files;
+
+  standIn.files = nil;
+  [self front: standIn];
+  for (NSString *path in files)
+    {
+      BlueFilesOpenWith(path, standIn.program);
+    }
+}
+
+/* One line from a stand-in. */
+- (void) standIn: (BlueStandInTask *)standIn said: (NSString *)line
+{
+  if ([line isEqualToString: @"quit"])
+    {
+      if (standIn.program != 0)
+        {
+          [self front: standIn];
+          blueEmu->QuitApp(standIn.program);
+        }
+    }
+  else if ([line hasPrefix: @"open\t"])
+    {
+      if (standIn.files == nil)
+        {
+          standIn.files = [NSMutableArray array];
+        }
+      [standIn.files addObject: [line substringFromIndex: 5]];
+      [self openFiles: standIn];
+    }
+}
+
+/* Takes what a stand-in has written, a line at a time. */
+- (void) standIn: (BlueStandInTask *)standIn sent: (NSData *)data
+{
+  if (standIn.heard == nil)
+    {
+      standIn.heard = [NSMutableData data];
+    }
+  [standIn.heard appendData: data];
+  while (YES)
+    {
+      const char *bytes = [standIn.heard bytes];
+      const char *end = memchr(bytes, '\n', [standIn.heard length]);
+
+      if (end == NULL)
+        {
+          return;
+        }
+      NSString *line = [[NSString alloc] initWithBytes: bytes
+        length: end - bytes encoding: NSUTF8StringEncoding];
+
+      [standIn.heard replaceBytesInRange: NSMakeRange(0, end - bytes + 1)
+                               withBytes: NULL length: 0];
+      if (line != nil)
+        {
+          [self standIn: standIn said: line];
+        }
+    }
+}
+
 /* The end of its input is what tells it to go. */
 - (void) end: (BlueStandInTask *)standIn
 {
@@ -348,6 +419,7 @@ static const NSTimeInterval Opening = 90;
           waiting.name = guest;
           [opening removeObjectAtIndex: i];
           [self front: waiting];
+          [self openFiles: waiting];
           return waiting;
         }
     }
@@ -420,10 +492,15 @@ static const NSTimeInterval Opening = 90;
       if ([lines count] >= 5)
         {
           [calling removeObject: caller];
+          /* What it wrote after saying who it is: files to open. */
+          NSArray *more = [lines subarrayWithRange:
+            NSMakeRange(4, [lines count] - 4)];
+
           [self open: [lines objectAtIndex: 1]
                   in: @{ BlueEnvironmentBackend: [lines objectAtIndex: 2],
                          BlueEnvironmentSystem: [lines objectAtIndex: 3] }
-                 for: from pid: [[lines objectAtIndex: 0] intValue]];
+                 for: from pid: [[lines objectAtIndex: 0] intValue]
+                said: [more componentsJoinedByString: @"\n"]];
         }
       else if (n == 0 || (n < 0 && errno != EAGAIN) || [said length] > 4096)
         {
@@ -434,7 +511,7 @@ static const NSTimeInterval Opening = 90;
 }
 
 - (void) open: (NSString *)path in: (NSDictionary *)wanted
-          for: (int)fd pid: (pid_t)pid
+          for: (int)fd pid: (pid_t)pid said: (NSString *)said
 {
   /* A bundle from before environments were recorded says nothing. */
   if ([[wanted objectForKey: BlueEnvironmentBackend] length] > 0
@@ -464,6 +541,8 @@ static const NSTimeInterval Opening = 90;
         {
           /* It runs, with an icon already. */
           [self front: other];
+          [self standIn: other
+                   sent: [said dataUsingEncoding: NSUTF8StringEncoding]];
           [self end: standIn];
           return;
         }
@@ -486,6 +565,7 @@ static const NSTimeInterval Opening = 90;
       return;
     }
   [opening addObject: standIn];
+  [self standIn: standIn sent: [said dataUsingEncoding: NSUTF8StringEncoding]];
   [self listenTo: handle];
 }
 
@@ -509,14 +589,7 @@ static const NSTimeInterval Opening = 90;
           [opening removeObject: standIn];
           return;
         }
-      NSString *said = [[NSString alloc] initWithData: data
-                                             encoding: NSASCIIStringEncoding];
-
-      if ([said rangeOfString: @"quit"].length && standIn.program != 0)
-        {
-          [self front: standIn];
-          blueEmu->QuitApp(standIn.program);
-        }
+      [self standIn: standIn sent: data];
       [[note object] readInBackgroundAndNotify];
       return;
     }

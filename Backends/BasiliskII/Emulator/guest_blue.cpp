@@ -107,6 +107,24 @@ void BlueEmuOpen(const char *macPath)
 	pthread_mutex_unlock(&mutex);
 }
 
+static std::deque<std::pair<uint64_t, std::string> > given;
+static volatile uint32_t beats = 0;
+
+uint32_t BlueEmuHeartbeat(void)
+{
+	return beats;
+}
+
+/* A document for a program that runs, by its serial number. */
+void BlueEmuOpenIn(uint64_t program, const char *macPath)
+{
+	if (macPath == NULL || macPath[0] == 0)
+		return;
+	pthread_mutex_lock(&mutex);
+	given.push_back(std::make_pair(program, std::string(macPath).substr(0, 255)));
+	pthread_mutex_unlock(&mutex);
+}
+
 void BlueEmuSelectWindow(uint32_t address, uint32_t layer)
 {
 	pthread_mutex_lock(&mutex);
@@ -237,7 +255,9 @@ void BlueEmuSendQuit(const M68kRegisters *regs, uint32 psn, uint32 target,
  *  user had opened the item on its desktop.
  */
 
-static int16 open_path(const M68kRegisters *regs, const std::string &path)
+/* An "open documents" event to the Finder, or to `program` when not 0. */
+static int16 open_path(const M68kRegisters *regs, const std::string &path,
+                       uint64_t program = 0)
 {
 	WriteMacInt8(block + NAME, path.size());
 	Host2Mac_memcpy(block + NAME + 1, path.data(), path.size());
@@ -251,8 +271,14 @@ static int16 open_path(const M68kRegisters *regs, const std::string &path)
 	Mac_memset(target, 0, SAME - TARGET);
 	WriteMacInt32(block + SIGNATURE, 0x4d414353);	// 'MACS'
 
-	// AECreateDesc(typeApplSignature, &'MACS', 4, &target)
-	error = CALL(Pack8, 2, 0x0825, L(0x7369676e), L(block + SIGNATURE), L(4), L(target));
+	// AECreateDesc(typeApplSignature, &'MACS', 4, &target), or
+	// AECreateDesc(typeProcessSerialNumber, psn, 8, &target)
+	if (program != 0) {
+		WriteMacInt32(block + PSN, program >> 32);
+		WriteMacInt32(block + PSN + 4, (uint32)program);
+		error = CALL(Pack8, 2, 0x0825, L(0x70736e20), L(block + PSN), L(8), L(target));
+	} else
+		error = CALL(Pack8, 2, 0x0825, L(0x7369676e), L(block + SIGNATURE), L(4), L(target));
 	// AECreateList(NULL, 0, false, &list)
 	if (error == 0)
 		error = CALL(Pack8, 2, 0x0706, L(0), L(0), W(0), L(list));
@@ -440,8 +466,23 @@ void BlueGuestEvent(const M68kRegisters *regs)
 		}
 	}
 
-	if (finder_ready)
+	if (finder_ready) {
+		beats++;
 		BlueEmuAppsHook(regs);
+		std::pair<uint64_t, std::string> document;
+		pthread_mutex_lock(&mutex);
+		if (!given.empty()) {
+			document = given.front();
+			given.pop_front();
+		}
+		pthread_mutex_unlock(&mutex);
+		if (document.first != 0) {
+			const int16 failed = open_path(regs, document.second, document.first);
+			if (failed != 0)
+				fprintf(stderr, "Blue: could not open '%s' with its program (Mac OS error %d)\n",
+						document.second.c_str(), failed);
+		}
+	}
 	open_waiting(regs);
 	select_waiting(regs, layer);
 

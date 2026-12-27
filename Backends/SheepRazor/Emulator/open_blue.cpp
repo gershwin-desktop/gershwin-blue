@@ -30,6 +30,23 @@
 
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static std::deque<std::string> wanted;
+/* Documents for a program that already runs, by its serial number. */
+static std::deque<std::pair<uint64_t, std::string> > given;
+static volatile uint32_t beats = 0;
+
+uint32_t BlueEmuHeartbeat(void)
+{
+	return beats;
+}
+
+void BlueEmuOpenIn(uint64_t program, const char *macPath)
+{
+	if (macPath == NULL || macPath[0] == 0)
+		return;
+	pthread_mutex_lock(&mutex);
+	given.push_back(std::make_pair(program, std::string(macPath).substr(0, 255)));
+	pthread_mutex_unlock(&mutex);
+}
 
 /* macPath is MacRoman, at most 255 bytes. */
 void BlueEmuOpen(const char *macPath)
@@ -177,7 +194,9 @@ void BlueEmuSendQuit(const M68kRegisters *regs, uint32 psn, uint32 target,
 	apple_event(regs, 0x0204, "4", &target);
 }
 
-static int16 open_path(const M68kRegisters *regs, const std::string &path)
+/* An "open documents" event to the Finder, or to `program` when not 0. */
+static int16 open_path(const M68kRegisters *regs, const std::string &path,
+					   uint64_t program = 0)
 {
 	static const uint8 spec_template[] = {
 		0x55, 0x8f,					// subq.l	#2,sp			result
@@ -203,8 +222,16 @@ static int16 open_path(const M68kRegisters *regs, const std::string &path)
 	Mac_memset(target, 0, ARGS - TARGET);
 	WriteMacInt32(scratch + SIGNATURE, FOURCC('M','A','C','S'));
 
-	// AECreateDesc(typeApplSignature, 'MACS', 4, &target)
-	const uint32 a[] = { FOURCC('s','i','g','n'), scratch + SIGNATURE, 4, target };
+	// AECreateDesc(typeApplSignature, 'MACS', 4, &target), or
+	// AECreateDesc(typeProcessSerialNumber, psn, 8, &target)
+	uint32 a[] = { FOURCC('s','i','g','n'), scratch + SIGNATURE, 4, target };
+	if (program != 0) {
+		WriteMacInt32(scratch + PSN, program >> 32);
+		WriteMacInt32(scratch + PSN + 4, (uint32)program);
+		a[0] = FOURCC('p','s','n',' ');
+		a[1] = scratch + PSN;
+		a[2] = 8;
+	}
 	error = apple_event(regs, 0x0825, "4444", a);
 	// AECreateList(NULL, 0, false, &list)
 	const uint32 b[] = { 0, 0, 0, list };
@@ -248,9 +275,24 @@ void BlueEmuEventHook(const M68kRegisters *regs)
 
 	pthread_mutex_lock(&mutex);
 	const bool idle = wanted.empty();
+	std::pair<uint64_t, std::string> document;
+	if (ready && !given.empty()) {
+		document = given.front();
+		given.pop_front();
+	}
 	pthread_mutex_unlock(&mutex);
-	if (ready)
+	if (ready) {
+		beats++;
 		BlueEmuAppsHook(regs);
+	}
+	if (document.first != 0) {
+		if (scratch == 0)
+			scratch = SheepMem::ReserveProc(SIZE);
+		const int16 failed = open_path(regs, document.second, document.first);
+		if (failed != 0)
+			fprintf(stderr, "Blue: could not open '%s' with its program (Mac OS error %d)\n",
+					document.second.c_str(), failed);
+	}
 	if (idle && ready)
 		return;
 

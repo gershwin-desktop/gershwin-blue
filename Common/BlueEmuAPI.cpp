@@ -34,6 +34,10 @@ const BlueEmuAPI *BlueEmuGetAPI(void)
     BlueEmuFrontApp,
     BlueEmuQuitApp,
     BlueEmuCursorImage,
+    BlueEmuOpenIn,
+    BlueEmuHeartbeat,
+    BlueEmuBusy,
+    BlueEmuKill,
 #ifdef BLUE_EMU_CRASHED
     BlueEmuCrashed,
 #else

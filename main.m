@@ -15,6 +15,9 @@
 #import "BlueFiles.h"
 #import "BlueGuest.h"
 #import "BlueIdle.h"
+#import "BlueLog.h"
+#import "BlueQuit.h"
+#import "BlueWatchdog.h"
 #import "BlueLibrary.h"
 #import "BlueMedia.h"
 #import "BlueNativeMenuBar.h"
@@ -84,6 +87,8 @@ static BOOL ShiftHeld(void)
   BlueWindows *windows;
   BlueStandIns *standIns;
   BlueIdle *idle;
+  BlueWatchdog *watchdog;
+  BlueQuit *quitter;
   /* The quit under way is to make a fresh system disk and start again. */
   BOOL resetting;
   BlueMedia *media;
@@ -270,7 +275,12 @@ static BOOL ShiftHeld(void)
 - (void) fail: (NSString *)why
 {
   [startup close];
-  NSRunAlertPanel(@"The Blue Environment could not start", @"%@", @"Quit", nil, nil, why);
+  NSLog(@"Blue: could not start: %@", why);
+  if (NSRunAlertPanel(@"The Blue Environment could not start", @"%@", @"Quit",
+                      @"Show Log", nil, why) == NSAlertAlternateReturn)
+    {
+      BlueLogShow();
+    }
   [NSApp terminate: nil];
 }
 
@@ -317,6 +327,11 @@ static BOOL ShiftHeld(void)
   idle = [[BlueIdle alloc] initWithBusyCheck: ^BOOL {
       return [weakSelf busy];
     }];
+  watchdog = [[BlueWatchdog alloc] initWithQuietCheck: ^BOOL {
+      return [weakSelf silenceExpected];
+    } restart: ^{
+      [weakSelf forceRestart];
+    }];
 }
 
 /* The guest is on screen as a whole, or shutting down. */
@@ -326,11 +341,29 @@ static BOOL ShiftHeld(void)
     || ([screenWindow isVisible] && ![screenWindow isMiniaturized]);
 }
 
+/* The guest takes no events while suspended, or once it is shutting down. */
+- (BOOL) silenceExpected
+{
+  return quitting || [idle paused];
+}
+
+/* For a guest that hangs: ends the emulator and starts over. */
+- (void) forceRestart
+{
+  NSLog(@"Blue: forcing a restart of the guest, which does not respond");
+  quitting = forced = YES;
+  [quitter stop];
+  blueEmu->Kill();
+  [self startAgain];
+}
+
 /* The emulator failed: say so, and offer to start over. */
 - (void) recover: (BOOL)whileStarting
 {
   [startup close];
   [idle stop];
+  [watchdog stop];
+  [quitter stop];
   [menuBar stop];
   [standIns stop];
   [windows stop];
@@ -741,6 +774,7 @@ static BOOL ShiftHeld(void)
       if (answer == NSAlertAlternateReturn)
         {
           forced = YES;
+          [quitter stop];
           return NSTerminateNow;
         }
       if (answer == NSAlertDefaultReturn || ![self running])
@@ -749,7 +783,15 @@ static BOOL ShiftHeld(void)
         }
     }
   quitting = YES;
-  [backend askToShutDown];
+  [idle wake];
+  if (quitter == nil)
+    {
+      quitter = [[BlueQuit alloc] initWithWindows: windows];
+    }
+  id<BlueBackend> guest = backend;
+  [quitter start: ^{
+      [guest askToShutDown];
+    }];
   return NSTerminateCancel;
 }
 
@@ -797,6 +839,7 @@ int main(int argc, const char **argv)
       /* A stopped emulator must not take Blue with it. */
       signal(SIGPIPE, SIG_IGN);
       signal(SIGTERM, Told);
+      signal(SIGHUP, Told);
       [NSApplication sharedApplication];
       /* Before anything can ask for the emulator. */
       id<BlueBackend> backend = BlueBackendLoad();
@@ -813,6 +856,10 @@ int main(int argc, const char **argv)
                    [[NSUserDefaults standardUserDefaults]
                      stringForKey: @"GSFilePath"]) ? 0 : 1;
         }
+      BlueLogStart([[[NSSearchPathForDirectoriesInDomains(
+          NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject]
+        stringByAppendingPathComponent: @"Blue"]
+        stringByAppendingPathComponent: [backend name]]);
       BlueController *controller = [[BlueController alloc] initWithBackend: backend];
       [NSApp setDelegate: (id)controller];
       [NSApp run];

@@ -145,6 +145,19 @@ int BlueEmuSetScrap(const uint8_t *data, uint32_t length) __attribute__((weak));
    in MacRoman as it gave it.  Each is given once; 0 when there is none. */
 uint32_t BlueEmuLink(char *out, uint32_t max) __attribute__((weak));
 
+/* Optional: opens a file, named as for BlueEmuOpen(), with a running
+   program. */
+void BlueEmuOpenIn(uint64_t id, const char *macPath) __attribute__((weak));
+
+/* Optional: counts up while the guest's programs come for events, and stands
+   still when the guest hangs; 0 until the guest is up. */
+uint32_t BlueEmuHeartbeat(void) __attribute__((weak));
+
+/* In Blue's own process only (BlueEmuClient.cpp): whether the guest has been
+   playing sound or moving data lately, and ending the emulator at once. */
+int BlueEmuBusy(void) __attribute__((weak));
+void BlueEmuKill(void) __attribute__((weak));
+
 /* The same calls as a table, which is how Blue reaches a backend: each one
    is a bundle of its own with an emulator of its own inside. */
 typedef struct
@@ -172,6 +185,10 @@ typedef struct
   void (*FrontApp)(uint64_t id);
   void (*QuitApp)(uint64_t id);
   int (*CursorImage)(BlueEmuCursor *out);   /* may be NULL */
+  void (*OpenIn)(uint64_t id, const char *macPath);   /* may be NULL */
+  uint32_t (*Heartbeat)(void);              /* may be NULL */
+  int (*Busy)(void);                        /* NULL in an emulator's table */
+  void (*Kill)(void);                       /* NULL in an emulator's table */
   /* 1 when the emulator stopped because it failed rather than because the
      guest shut down; NULL with an emulator that cannot tell. */
   int (*Crashed)(void);

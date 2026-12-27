@@ -15,4 +15,5 @@ after-all::
 	$(CXX) -std=c++17 -O2 -Wall -I../../Common ../../Common/BlueEmuHost.cpp \
 	  -o $(BUNDLE_NAME).backend/Resources/blue-emulator \
 	  -Lobj-emulator -l$(EMULATOR_LIB) -lpthread -ldl \
-	  -Wl,--export-dynamic-symbol=snd_pcm_writei -Wl,-rpath,'$$ORIGIN'
+	  -Wl,--export-dynamic-symbol=snd_pcm_writei \
+	  -Wl,--export-dynamic-symbol=recv,--export-dynamic-symbol=send -Wl,-rpath,'$$ORIGIN'

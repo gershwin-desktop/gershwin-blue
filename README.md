@@ -67,8 +67,14 @@ its place without the network; the old one goes to the Trash.
 
 If the environment stops by itself, Blue says so and offers to restart it or to
 reset the disk. After five minutes in the background the environment is paused,
-until Blue is used again; **Pause when not in use** in Preferences switches that
-off.
+until Blue is used again, unless it is playing sound or moving data; **Pause when
+not in use** in Preferences switches that off. When the programs in it stop
+answering, Blue asks whether to wait or to force a restart (SheepRazor and
+BasiliskII). What happened is in `Blue.log` in the backend's folder, with the
+run before kept; **Show Log** in Preferences opens it.
+
+Quit, and logging out, first quit each program in the environment, in front, so
+that it can ask about unsaved work (SheepRazor and BasiliskII).
 
 - Each window in the environment is a window of its own.
   With **Gershwin window frames** ticked in Preferences, those with a close
@@ -77,7 +83,8 @@ off.
   Dialogs, palettes and very narrow windows keep their own look.
 - With SheepRazor and BasiliskII, each program running in the environment has its
   icon in the Dock. Clicking it brings the program forward, and **Quit** on it asks the
-  program to quit. Its windows show the same icon in Alt-Tab. Keep it in the
+  program to quit, and a file dropped on it opens with that program (the Dock
+  does not pass it on yet). Its windows show the same icon in Alt-Tab. Keep it in the
   Dock and clicking it later opens the program, starting Blue first if need
   be, with the backend and system it was kept from, beside any other backend.
   If another system of the same backend is
@@ -238,8 +245,8 @@ which only an administrator can grant.
 
 ## Known problems
 
-- Quitting does not shut the environment down cleanly while one of its
-  programs shows a dialog, and the next start then checks the disk.
+- A file dropped on a program's Dock icon does not reach it until Workspace
+  opens it with the icon's path, not its name alone.
 - With the MiniVMac backend, typing much faster than a person does can lose
   keys, and Restart and Shut Down are told apart only a few seconds later.
 - With the BasiliskII backend, its System 7.5 does not use the network until

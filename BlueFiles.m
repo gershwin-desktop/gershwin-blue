@@ -482,7 +482,8 @@ static BOOL IsMacBinary(NSString *path)
     && Big32(p + 87) < 0x800000;
 }
 
-BOOL BlueFilesOpen(NSString *hostPath)
+/* BlueFilesOpen(), with "open" given the Mac path to hand to the guest. */
+static BOOL Open(NSString *hostPath, void (^open)(const char *mac))
 {
   NSString *path = Resolved(hostPath);
   NSString *shared = Resolved(BlueFilesSharedFolder());
@@ -534,8 +535,29 @@ BOOL BlueFilesOpen(NSString *hostPath)
     {
       return NO;
     }
-  blueEmu->Open([mac bytes]);
+  open([mac bytes]);
   return YES;
+}
+
+BOOL BlueFilesOpen(NSString *hostPath)
+{
+  return Open(hostPath, ^(const char *mac) {
+      blueEmu->Open(mac);
+    });
+}
+
+BOOL BlueFilesOpenWith(NSString *hostPath, uint64_t program)
+{
+  return Open(hostPath, ^(const char *mac) {
+      if (blueEmu->OpenIn != NULL)
+        {
+          blueEmu->OpenIn(program, mac);
+        }
+      else
+        {
+          blueEmu->Open(mac);
+        }
+    });
 }
 
 NSArray *BlueFilesDragTypes(void)

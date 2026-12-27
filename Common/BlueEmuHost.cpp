@@ -14,7 +14,9 @@
 #include "BlueEmuIPC.h"
 
 #include <dlfcn.h>
+#include <inttypes.h>
 #include <signal.h>
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +31,87 @@ static const BlueEmuAPI *emu;
 static BlueShared *memory;
 static std::atomic<bool> paused, muted;
 
+static int64_t seconds(void)
+{
+  struct timespec now;
+
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return now.tv_sec;
+}
+
+/* What the network code has moved; see the definitions of recv and send. */
+static std::atomic<uint64_t> moved;
+
+/*
+ * Found before the C library's by an emulator library's network code, so that
+ * a download counts as being busy.  The socket to Blue does not count.
+ */
+extern "C" __attribute__((visibility("default")))
+ssize_t recv(int fd, void *buffer, size_t length, int flags)
+{
+  ssize_t n = recvfrom(fd, buffer, length, flags, nullptr, nullptr);
+
+  if (n > 0 && fd != BlueSocketFD)
+    {
+      moved += n;
+    }
+  return n;
+}
+
+extern "C" __attribute__((visibility("default")))
+ssize_t send(int fd, const void *buffer, size_t length, int flags)
+{
+  ssize_t n = sendto(fd, buffer, length, flags, nullptr, 0);
+
+  if (n > 0 && fd != BlueSocketFD)
+    {
+      moved += n;
+    }
+  return n;
+}
+
+/* What has been read and written so far, from files and the network. */
+static uint64_t traffic(void)
+{
+  uint64_t total = moved.load(), value;
+  char name[32];
+  FILE *io = fopen("/proc/self/io", "r");
+
+  if (io)
+    {
+      while (fscanf(io, "%31s %" SCNu64, name, &value) == 2)
+        {
+          if (!strcmp(name, "rchar:") || !strcmp(name, "wchar:"))
+            {
+              total += value;
+            }
+        }
+      fclose(io);
+    }
+  return total;
+}
+
+/* Every five seconds: more than 200 KB since is being busy. */
+static void measure(void)
+{
+  static int64_t at;
+  static uint64_t before;
+  int64_t now = seconds();
+
+  if (now - at < 5)
+    {
+      return;
+    }
+  uint64_t total = traffic();
+
+  if (at != 0 && total - before > 200 * 1024)
+    {
+      memory->busyAt = now;
+    }
+  at = now;
+  before = total;
+}
+
 /*
  * This definition is found before ALSA's by an emulator library that plays
  * through ALSA.  While muted it plays silence instead, at the same pace.
@@ -39,6 +122,20 @@ long snd_pcm_writei(void *pcm, const void *buffer, unsigned long frames)
   static auto write = (long (*)(void *, const void *, unsigned long))
     dlsym(RTLD_NEXT, "snd_pcm_writei");
 
+  static auto sampleBytes = (long (*)(void *, long))
+    dlsym(RTLD_NEXT, "snd_pcm_frames_to_bytes");
+
+  /* Sound, not the silence some emulators keep writing. */
+  if (memory && buffer && sampleBytes)
+    {
+      const char *p = static_cast<const char *>(buffer);
+      long n = sampleBytes(pcm, frames);
+
+      if (n > 1 && memcmp(p, p + 1, n - 1) != 0)
+        {
+          memory->busyAt = seconds();
+        }
+    }
   if (muted)
     {
       static auto size = (int (*)(void **))
@@ -186,6 +283,11 @@ static void *watch(void *)
             }
           memory->serial = serial;
         }
+      if (emu->Heartbeat)
+        {
+          memory->heartbeat = emu->Heartbeat();
+        }
+      measure();
       uint32_t clip = emu->ClipboardSerial();
 
       if (clip != copied)
@@ -252,8 +354,15 @@ int main(int argc, char **argv)
   emu = BlueEmuGetAPI();
 
   memory->scraps = emu->Scrap && emu->SetScrap;
+  setvbuf(stdout, nullptr, _IOLBF, 0);
   char started = emu->Start(argv[1]) != 0;
   pthread_t thread;
+
+  /* The end of a session signals every program in it: Blue then shuts the
+     guest down in its own time, and this ends when Blue has gone. */
+  signal(SIGTERM, SIG_IGN);
+  signal(SIGHUP, SIG_IGN);
+  signal(SIGINT, SIG_IGN);
 
   if (started && pthread_create(&thread, nullptr, watch, nullptr) != 0)
     {
@@ -297,6 +406,18 @@ int main(int argc, char **argv)
         case BlueOpenMessage:
           message.data[sizeof(message.data) - 1] = 0;
           emu->Open(message.data);
+          break;
+        case BlueOpenInMessage:
+          message.data[sizeof(message.data) - 1] = 0;
+          if (emu->OpenIn)
+            {
+              emu->OpenIn((uint64_t)(uint32_t)a << 32 | (uint32_t)b,
+                          message.data);
+            }
+          else
+            {
+              emu->Open(message.data);
+            }
           break;
         case BlueClipboardMessage:
           {

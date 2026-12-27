@@ -5,6 +5,7 @@
  */
 
 #import "BluePreferences.h"
+#import "BlueLog.h"
 
 #import "BlueBackends.h"
 #import "BlueDownload.h"
@@ -270,7 +271,14 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
                   : NSLocalizedString(@"Show Blue Environment", @"")
         action: [_delegate waiting] ? @selector(start:) : @selector(screen:)
          frame: NSMakeRect(Margin, 16, 200, 24)];
+  [self button: NSLocalizedString(@"Show Log", @"") action: @selector(log:)
+         frame: NSMakeRect(Margin + 208, 16, 80, 24)];
   [window center];
+}
+
+- (void) log: (id)sender
+{
+  BlueLogShow();
 }
 
 - (void) show: (NSString *)kind

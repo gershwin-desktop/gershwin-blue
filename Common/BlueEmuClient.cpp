@@ -19,6 +19,7 @@
 #include <spawn.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/uio.h>
@@ -257,6 +258,39 @@ void BlueEmuSelectWindow(uint32_t address, uint32_t layer)
 void BlueEmuOpen(const char *macPath)
 {
   post(BlueOpenMessage, 0, 0, macPath, strlen(macPath) + 1);
+}
+
+void BlueEmuOpenIn(uint64_t id, const char *macPath)
+{
+  post(BlueOpenInMessage, id >> 32, (uint32_t)id, macPath,
+       strlen(macPath) + 1);
+}
+
+uint32_t BlueEmuHeartbeat(void)
+{
+  return memory ? memory->heartbeat.load() : 0;
+}
+
+int BlueEmuBusy(void)
+{
+  struct timespec now;
+
+  if (!memory || link_ < 0 || memory->busyAt.load() == 0)
+    {
+      return 0;
+    }
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return now.tv_sec - memory->busyAt.load() < 30;
+}
+
+/* BlueEmuRunning() notices and collects it. */
+void BlueEmuKill(void)
+{
+  if (child > 0 && link_ >= 0)
+    {
+      kill(child, SIGKILL);
+      waitpid(child, nullptr, 0);
+    }
 }
 
 uint32_t BlueEmuClipboardSerial(void)

@@ -10,7 +10,8 @@
  * program's name, icon and place in the guest.  Blue runs it with pipes;
  * kept in the Dock and started from there, it reaches Blue over a socket,
  * starting Blue if need be, and asks for its program.  Either way "quit" is
- * written to Blue when the Dock asks for that, and the end of the input says
+ * written to Blue when the Dock asks for that, "open", a tab and a path for
+ * each file dropped on the icon, and the end of the input says
  * that the program or Blue is gone.  It has no windows.
  */
 
@@ -22,6 +23,8 @@
 
 static BOOL over;
 static NSFileHandle *input, *output;
+/* Files dropped before Blue was reached. */
+static NSMutableArray *dropped;
 
 static void Tell(NSString *what)
 {
@@ -145,7 +148,29 @@ static void StartBlue(void)
                                          closeOnDealloc: YES];
   Tell([NSString stringWithFormat: @"%d\n%@\n%@\n%@", getpid(),
          Info(@"BlueGuestPath"), Info(@"BlueBackend"), Info(@"BlueSystem")]);
+  for (NSString *path in dropped)
+    {
+      Tell([@"open\t" stringByAppendingString: path]);
+    }
+  dropped = nil;
   [self listen];
+}
+
+- (BOOL) application: (NSApplication *)app openFile: (NSString *)path
+{
+  if (output != nil)
+    {
+      Tell([@"open\t" stringByAppendingString: path]);
+    }
+  else
+    {
+      if (dropped == nil)
+        {
+          dropped = [[NSMutableArray alloc] init];
+        }
+      [dropped addObject: path];
+    }
+  return YES;
 }
 
 - (void) applicationDidFinishLaunching: (NSNotification *)note

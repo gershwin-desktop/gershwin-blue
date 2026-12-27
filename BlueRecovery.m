@@ -42,6 +42,7 @@ BlueRecoveryChoice BlueRecoveryAsk(BOOL whileStarting, BlueDownload *files)
                         @"lost. Your files on this computer are safe.", @"");
 
   [NSApp activateIgnoringOtherApps: YES];
+  NSLog(@"Blue: the guest stopped unexpectedly");
   while (YES)
     {
       NSInteger choice = NSRunAlertPanel(

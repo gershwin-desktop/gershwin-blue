@@ -20,5 +20,8 @@ extern NSString * const BluePauseDefault;
 - (instancetype) initWithBusyCheck: (BOOL (^)(void))busy;
 /* Something is about to be asked of the guest. */
 - (void) wake;
+/* Whether the guest is suspended now. */
+- (BOOL) paused;
+- (BOOL) paused;
 - (void) stop;
 @end

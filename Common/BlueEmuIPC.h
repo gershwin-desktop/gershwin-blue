@@ -84,6 +84,10 @@ struct BlueShared
   std::atomic<uint32_t> linkSerial;
   uint32_t linkLength;
   char link[BlueLinkMax];
+  /* The emulator's BlueEmuHeartbeat(). */
+  std::atomic<uint32_t> heartbeat;
+  /* CLOCK_MONOTONIC seconds when it last played sound or moved much data. */
+  std::atomic<int64_t> busyAt;
 };
 
 static inline uint32_t *BlueScreenPixels(BlueShared *shared)
@@ -140,7 +144,8 @@ enum
   BlueMutedMessage,         /* a: muted */
   BlueFrontAppMessage,      /* a, b: the program's number, high and low */
   BlueQuitAppMessage,       /* as above */
-  BlueScrapMessage          /* the items are in the host scrap */
+  BlueScrapMessage,         /* the items are in the host scrap */
+  BlueOpenInMessage         /* as above, followed by the Mac path */
 };
 
 #endif

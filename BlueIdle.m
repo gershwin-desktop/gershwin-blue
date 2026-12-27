@@ -50,6 +50,11 @@ static NSString * const AfterDefault = @"BluePauseAfterSeconds";
     }
 }
 
+- (BOOL) paused
+{
+  return paused;
+}
+
 - (void) used: (NSNotification *)note
 {
   [self wake];
@@ -59,7 +64,8 @@ static NSString * const AfterDefault = @"BluePauseAfterSeconds";
 {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 
-  if (![defaults boolForKey: BluePauseDefault] || [NSApp isActive] || busy())
+  if (![defaults boolForKey: BluePauseDefault] || [NSApp isActive] || busy()
+      || (!paused && blueEmu->Busy && blueEmu->Busy()))
     {
       [self wake];
       return;

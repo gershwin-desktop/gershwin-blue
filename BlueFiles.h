@@ -24,6 +24,10 @@ NSString *BlueFilesImportFolder(void);
    starting.  NO when there is nothing to open or it cannot be copied. */
 BOOL BlueFilesOpen(NSString *hostPath);
 
+/* The same, with a program that runs in the guest, by its number
+   (BlueEmuApp's "id"). */
+BOOL BlueFilesOpenWith(NSString *hostPath, uint64_t program);
+
 /* What the guest calls "hostPath", which it must be able to see; nil when
    it cannot.  The folder of a file to be made there is enough. */
 NSString *BlueFilesMacPath(NSString *hostPath);
