@@ -92,11 +92,15 @@ static uint8 *frame_memory(size_t size)
 bool VideoInit(bool)
 {
 	const char *mode = PrefsFindString("screen");
+	/* A third number limits the colours, in bits per pixel. */
+	int bits = 32;
 	if (mode != NULL)
-		sscanf(mode, "win/%d/%d", &screenWidth, &screenHeight);
+		sscanf(mode, "win/%d/%d/%d", &screenWidth, &screenHeight, &bits);
+	const int deepest = bits <= 8 ? VDEPTH_8BIT
+		: bits <= 16 ? VDEPTH_16BIT : VDEPTH_32BIT;
 
 	vector<video_mode> modes;
-	for (int depth = VDEPTH_1BIT; depth <= VDEPTH_32BIT; depth++) {
+	for (int depth = VDEPTH_1BIT; depth <= deepest; depth++) {
 		video_mode m;
 		m.x = screenWidth;
 		m.y = screenHeight;
@@ -111,7 +115,7 @@ bool VideoInit(bool)
 	if (frameBuffer == NULL)
 		return false;
 
-	Blue_monitor *monitor = new Blue_monitor(modes, VDEPTH_32BIT, 0x80);
+	Blue_monitor *monitor = new Blue_monitor(modes, (video_depth)deepest, 0x80);
 	monitor->set_mac_frame_base(Host2MacAddr(frameBuffer));
 	VideoMonitors.push_back(monitor);
 	canvas.assign((size_t)screenWidth * screenHeight, 0xff000000);

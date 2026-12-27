@@ -184,24 +184,26 @@ enum { ReturnKey = 36, PowerKey = 127 };
 
   [[NSFileManager defaultManager] createDirectoryAtPath: vm
     withIntermediateDirectories: YES attributes: nil error: NULL];
-  /* 7.1 and 7.1.1 crash at startup when the screen's pixels need more than
-     512 KB at 256 colours, so theirs is smaller, of the same shape. */
-  if ([Systems[chosen].name hasPrefix: @"7.1"]
-      && screen.width * screen.height > 524288)
+  /* 7.1 and 7.1.1 crash at startup when a large screen starts with many
+     colours.  Millions were fine under 2 MB of pixels, thousands up to
+     1920 x 1200, 256 colours up to 3840 x 2160. */
+  int bits = 32;
+  if ([Systems[chosen].name hasPrefix: @"7.1"])
     {
-      double k = sqrt(524288 / (screen.width * screen.height));
+      double pixels = screen.width * screen.height;
 
-      screen = NSMakeSize((int)(screen.width * k) & ~31,
-                          (int)(screen.height * k));
+      bits = pixels < 524288 ? 32 : pixels <= 1920 * 1200 ? 16 : 8;
     }
+
   /* A 68040 with the ROM of a Quadra 650. */
   NSString *prefs = [NSString stringWithFormat:
-    @"rom %@\ndisk %@\nextfs %@\nramsize 134217728\nscreen win/%d/%d\n"
+    @"rom %@\ndisk %@\nextfs %@\nramsize 134217728\nscreen win/%d/%d/%d\n"
     @"modelid %d\ncpu 4\nfpu true\nether slirp\nnogui true\nnocdrom true\n"
     @"ignoresegv true\nidlewait true\n",
     [folder stringByAppendingPathComponent: @"Mac OS ROM"],
     [folder stringByAppendingPathComponent: Systems[chosen].file],
-    shared, (int)screen.width, (int)screen.height, Systems[chosen].model];
+    shared, (int)screen.width, (int)screen.height, bits,
+    Systems[chosen].model];
   for (NSString *drive in drives)
     {
       prefs = [prefs stringByAppendingFormat: @"disk %@\n", drive];
