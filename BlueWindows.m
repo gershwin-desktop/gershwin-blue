@@ -851,6 +851,25 @@ static void Ask(const char *what, Window window, long first, long second)
           wanted = nil;
         }
     }
+  /* Also with a guest that draws nothing for now. */
+  if (mapped && [NSDate timeIntervalSinceReferenceDate] - mapped > 0.6)
+    {
+      mapped = 0;
+      NSWindow *panel = OpenPanel();
+
+      if (panel == nil)
+        {
+          [self restack: order raise: YES all: NO];
+        }
+      else
+        {
+          /* Preferences just turned the frames on, and the window manager
+             has focused one of them: without the focus back, Gershwin's bar
+             shows no menus. */
+          [NSApp activateIgnoringOtherApps: YES];
+          [panel makeKeyAndOrderFront: nil];
+        }
+    }
   if (blueEmu->Serial() == serial)
     {
       return;
@@ -1023,24 +1042,6 @@ static void Ask(const char *what, Window window, long first, long second)
       [self restack: now raise: (added || [NSApp isActive]) && OpenPanel() == nil
                     all: NO];
       order = now;
-    }
-  if (mapped && [NSDate timeIntervalSinceReferenceDate] - mapped > 0.6)
-    {
-      mapped = 0;
-      NSWindow *panel = OpenPanel();
-
-      if (panel == nil)
-        {
-          [self restack: now raise: YES all: NO];
-        }
-      else
-        {
-          /* Preferences just turned the frames on, and the window manager
-             has focused one of them: without the focus back, Gershwin's bar
-             shows no menus. */
-          [NSApp activateIgnoringOtherApps: YES];
-          [panel makeKeyAndOrderFront: nil];
-        }
     }
 }
 
