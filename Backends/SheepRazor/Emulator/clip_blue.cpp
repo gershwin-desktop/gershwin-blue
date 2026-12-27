@@ -43,6 +43,8 @@
 #define PICT_TYPE FOURCC('P','I','C','T')
 static const uint32 MAX_TEXT = 256 * 1024;
 static const uint32 MAX_PICT = 16 * 1024 * 1024;
+/* What the usual program has memory to paste. */
+static const uint32 ANY_PICT = 384 * 1024;
 /* The longer side of the offscreen world a picture is drawn in. */
 static const int MAX_SIDE = 2048;
 
@@ -467,23 +469,27 @@ static bool is_front_process(const M68kRegisters *regs)
 		&& ReadMacInt32(psn + 4) == ReadMacInt32(psn + 12);
 }
 
-/* How large a flavour the scrap has room for.  It is kept in the zone of the
-   program in front unless it is in the system's, which grows; a PutScrap() that
-   does not fit leaves the guest's scrap unusable. */
+/*
+ * How large a picture to hand over.  The scrap is kept in the zone of the
+ * program in front unless it is in the system's, which grows; a PutScrap() that
+ * does not fit leaves the guest's scrap unusable.  Pasting then takes a second
+ * copy in the program's own memory, so only half of what is free will do, and
+ * with the scrap elsewhere nothing says which program will paste it.
+ */
 static uint32 scrap_room(const M68kRegisters *regs)
 {
+	const uint32 spare = 128 * 1024;
 	const uint32 scrap = ReadMacInt32(0x964);	// ScrapHandle
 	if (scrap != 0) {
 		M68kRegisters r = *regs;
 		r.a[0] = scrap;
 		Execute68kTrap(0xa126, &r);				// HandleZone
 		if (r.a[0] == ReadMacInt32(0x2a6))		// SysZone
-			return MAX_PICT;
+			return ANY_PICT;
 	}
 	M68kRegisters r = *regs;
 	Execute68kTrap(0xa01c, &r);					// FreeMem
-	const uint32 spare = 64 * 1024;
-	return r.d[0] > spare ? r.d[0] - spare : 0;
+	return r.d[0] > spare ? (r.d[0] - spare) / 2 : 0;
 }
 
 /* One flavour; false when the guest has no memory for it. */
