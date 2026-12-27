@@ -26,6 +26,7 @@ Blue_OBJC_FILES = main.m BlueBackends.m BlueGuest.m BlueGuestMenus.m \
 Blue_OBJC_FILES += BlueSetup.m BlueIdle.m BlueRecovery.m
 Blue_LANGUAGES = English
 Blue_LOCALIZED_RESOURCE_FILES = Localizable.strings
+Blue_OBJC_FILES += BlueLinks.m
 # The disks kept on this computer, and the reader that completes them.
 Blue_OBJC_FILES += BlueStorage.m
 # Host text, as the guest reads it.

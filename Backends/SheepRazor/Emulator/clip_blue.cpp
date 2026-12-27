@@ -49,6 +49,7 @@ static const int MAX_SIDE = 2048;
 typedef std::map<uint32, std::string> Scrap;
 typedef std::vector<std::string> Pictures;
 
+extern void BlueEmuLinksHook(const M68kRegisters *regs);	// links_blue.cpp
 
 /* Guarded by the mutex. */
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -567,6 +568,7 @@ void BlueEmuClipboardHook(const M68kRegisters *regs)
 	if (dirty && is_front_process(regs))
 		publish(regs);
 	deliver(regs);
+	BlueEmuLinksHook(regs);
 }
 
 

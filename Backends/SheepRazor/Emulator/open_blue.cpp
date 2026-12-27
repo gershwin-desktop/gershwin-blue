@@ -130,6 +130,12 @@ static bool in_finder(const M68kRegisters *regs)
 		&& ReadMacInt32(scratch + INFO + 20) == FOURCC('M','A','C','S');
 }
 
+/* For links_blue.cpp; false before the Finder was first found. */
+bool BlueEmuInFinder(const M68kRegisters *regs)
+{
+	return scratch != 0 && in_finder(regs);
+}
+
 static void set_front(const M68kRegisters *regs, uint32 psn)
 {
 	static const uint8 front_template[] = {

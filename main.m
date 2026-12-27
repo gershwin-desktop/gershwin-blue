@@ -8,6 +8,7 @@
 
 #import "BlueDownload.h"
 #import "BlueClipboard.h"
+#import "BlueLinks.h"
 #import "BlueBackends.h"
 #import "BlueDiskImages.h"
 #import "BlueInstances.h"
@@ -421,6 +422,7 @@ static BOOL ShiftHeld(void)
       [NSApp terminate: nil];
     }
   BlueClipboardSync();
+  BlueLinksSync();
 }
 
 /* The startup window closing leaves Blue with its menus only, or with the

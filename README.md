@@ -98,8 +98,14 @@ off.
   UTF-8. A file with characters that programs there lack is offered to
   TextEdit instead. This does not happen for a file opened from the
   environment's own Open dialog.
-- The text clipboard is shared, sound plays through ALSA, and the environment
-  has network access.
+- The clipboard is shared. With SheepRazor that includes pictures and styled
+  text, both ways; a large picture pasted into a program with little memory
+  arrives smaller.
+- With SheepRazor, web and mail links that programs in the environment open go
+  to your browser and mail program. Blue makes the environment's Finder its
+  helper for `http`, `https` and `mailto` for this; its browsers still follow
+  their own links.
+- Sound plays through ALSA, and the environment has network access.
 
 Opening a disk image in the file manager, dropping it on an environment window,
 or **Open Disk Image...** in the Blue menu or in **Disks and CDs** puts it into
