@@ -29,11 +29,9 @@ BOOL BlueSuppressesBootChime(void);
 - (BOOL) hasDrives;
 - (BOOL) wholeScreen;
 - (id<BlueBackend>) backend;
-/* The view chosen, and choosing one; the setting that offers them has
-   changed. */
+/* The view chosen, and choosing one. */
 - (NSString *) view;
 - (void) useView: (NSString *)view;
-- (void) viewModesChanged;
 /* The environment has not been started, and only -start does. */
 - (BOOL) waiting;
 - (void) start;

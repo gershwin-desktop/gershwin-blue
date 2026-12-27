@@ -14,7 +14,6 @@
 #include <X11/Xlib.h>
 #include <unistd.h>
 
-NSString * const BlueViewModesDefault = @"BlueViewModes";
 NSString * const BlueViewDefault = @"BlueView";
 NSString * const BlueViewSeparate = @"separate";
 NSString * const BlueViewWindow = @"window";

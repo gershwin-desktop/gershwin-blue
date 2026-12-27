@@ -6,9 +6,6 @@
 
 #import <AppKit/AppKit.h>
 
-/* Whether the environment can also be shown as a whole, in a window or full
-   screen.  Off unless ticked in Preferences. */
-extern NSString * const BlueViewModesDefault;
 /* The view last chosen, one of the three below. */
 extern NSString * const BlueViewDefault;
 

@@ -66,7 +66,7 @@ BOOL BlueSuppressesBootChime(void)
 @implementation BluePreferences
 {
   NSWindow *window;
-  NSPopUpButton *choice;
+  NSButton *hostMenus;
   NSPopUpButton *system;
   NSPopUpButton *runs;
   NSPopUpButton *views;
@@ -189,7 +189,7 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
 
   systems = BlueStartupSystems();
   several = [systems count] > 1;
-  height = 322 + (several ? 88 : 0) + (frames ? 26 : 0);
+  height = 290 + (several ? 88 : 0) + (frames ? 26 : 0);
   window = [[NSWindow alloc]
     initWithContentRect: NSMakeRect(0, 0, Width, height)
               styleMask: NSTitledWindowMask | NSClosableWindowMask
@@ -233,29 +233,20 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
       y -= 56;
     }
 
-  [self label: NSLocalizedString(@"Menu bar:", @"") at: y];
-  choice = [[BluePopUp alloc]
-    initWithFrame: NSMakeRect(Field, y, FieldWidth, 22) pullsDown: NO];
-  [choice addItemWithTitle: NSLocalizedString(@"Blue Environment", @"")];
-  [choice addItemWithTitle: @"Gershwin"];
-  [choice setTarget: self];
-  [choice setAction: @selector(chosen:)];
+  hostMenus = [self checkbox: NSLocalizedString(@"Use host menu bar", @"")
+                      action: @selector(hostMenus:) on: NO at: y];
   /* A guest shown whole keeps its own menus. */
-  [choice setEnabled: ![_delegate wholeScreen]];
-  [[window contentView] addSubview: choice];
+  [hostMenus setEnabled: ![_delegate wholeScreen]];
 
-  y -= 32;
+  y -= 26;
   if (frames)
     {
-      [self checkbox: NSLocalizedString(@"Gershwin window frames", @"")
+      [self checkbox: NSLocalizedString(@"Use host window decorations", @"")
               action: @selector(frames:)
                   on: [defaults boolForKey: BlueNativeFramesDefault] at: y];
       y -= 26;
     }
-  [self checkbox: NSLocalizedString(@"Window and Full Screen views", @"")
-          action: @selector(viewModes:)
-              on: [defaults boolForKey: BlueViewModesDefault] at: y];
-  y -= 32;
+  y -= 6;
   [self label: NSLocalizedString(@"View:", @"") at: y];
   views = [[BluePopUp alloc]
     initWithFrame: NSMakeRect(Field, y, FieldWidth, 22) pullsDown: NO];
@@ -358,7 +349,8 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
 
 - (void) showingMenuBar: (NSString *)kind
 {
-  [choice selectItemAtIndex: [kind isEqualToString: BlueMenuBarGershwin] ? 1 : 0];
+  [hostMenus setState: [kind isEqualToString: BlueMenuBarGershwin]
+                         ? NSOnState : NSOffState];
 }
 
 - (void) system: (id)sender
@@ -404,17 +396,7 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
   NSUInteger at = [[self viewKinds] indexOfObject: view ?: BlueViewSeparate];
 
   [views selectItemAtIndex: at == NSNotFound ? 0 : at];
-  [views setEnabled: [[NSUserDefaults standardUserDefaults]
-                       boolForKey: BlueViewModesDefault]
-                       && ![_delegate waiting]];
-}
-
-- (void) viewModes: (id)sender
-{
-  [[NSUserDefaults standardUserDefaults]
-    setBool: [sender state] == NSOnState
-     forKey: BlueViewModesDefault];
-  [_delegate viewModesChanged];
+  [views setEnabled: ![_delegate waiting]];
 }
 
 - (void) view: (id)sender
@@ -488,9 +470,9 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
   [_delegate showScreen];
 }
 
-- (void) chosen: (id)sender
+- (void) hostMenus: (id)sender
 {
-  [_delegate useMenuBar: [choice indexOfSelectedItem] == 1
+  [_delegate useMenuBar: [sender state] == NSOnState
                            ? BlueMenuBarGershwin : BlueMenuBarMacOS];
 }
 

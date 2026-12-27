@@ -85,7 +85,7 @@ Quit, and logging out, first quit each program in the environment, in front, so
 that it can ask about unsaved work (SheepRazor and BasiliskII).
 
 - Each window in the environment is a window of its own.
-  With **Gershwin window frames** ticked in Preferences, those with a close
+  With **Use host window decorations** ticked in Preferences, those with a close
   box get Gershwin's frame in place of the environment's; its buttons and edges
   act on the window in the environment, which can still ask before closing.
   Dialogs, palettes and very narrow windows keep their own look.
@@ -180,8 +180,8 @@ one, with any changes made to it, is set aside under **Downloads...**. A disk
 downloaded whole stays as it is.
 
 The environment's menus show in Gershwin's menu bar. "Show Blue Menu Bar" in
-the Blue menu, or Preferences, puts the environment's own menu bar over the
-desktop instead. The "Gershwin Menu" button in that bar, or
+the Blue menu, or unticking **Use host menu bar** in Preferences, puts the
+environment's own menu bar over the desktop instead. The "Gershwin Menu" button in that bar, or
 Control-Command-M, goes back. A secondary click on that bar shows Preferences.
 The choice is kept for the next start.
 
@@ -198,11 +198,10 @@ Factor"). Blue reads all of this when it starts.
 
 ## Window and Full Screen views
 
-Each window in the environment is normally a window of its own. **Window and
-Full Screen views** in Preferences, off unless ticked, adds two other views of
-the whole environment, desktop and menu bar included: **In a Window** and
-**Full Screen**. **View** in the Blue menu, or in Preferences, switches between
-the three while it runs.
+Each window in the environment is normally a window of its own. There are two
+other views of the whole environment, desktop and menu bar included: **In a
+Window** and **Full Screen**. **View** in the Blue menu, or in Preferences,
+switches between the three while it runs.
 
 Full screen, a small tab hangs from the middle of the top edge. Pointing at it
 opens a bar with **Exit Full Screen**, **Separate Windows** and **Minimize**;

@@ -25,7 +25,6 @@
 #import "BlueOverlayMenuBar.h"
 #import "BluePreferences.h"
 #import "BlueRecovery.h"
-#import "BlueScreenView.h"
 #import "BlueSetup.h"
 #import "BlueStartup.h"
 #import "BlueWindows.h"
@@ -84,7 +83,6 @@ static BOOL ShiftHeld(void)
   BlueStartup *startup;
   NSTimer *bootTimer;
   NSDate *bootStart;
-  NSWindow *screenWindow;
   BlueWindows *windows;
   /* The guest's screen shown whole, when such a view is chosen. */
   BlueViews *views;
@@ -182,12 +180,6 @@ static BOOL ShiftHeld(void)
     && [backend showsWholeScreen];
 }
 
-- (BOOL) viewModes
-{
-  return [[NSUserDefaults standardUserDefaults]
-           boolForKey: BlueViewModesDefault];
-}
-
 /* Only the guests' own menu bar and ours can go away and come back. */
 - (BOOL) ownMenusOnly
 {
@@ -229,18 +221,14 @@ static BOOL ShiftHeld(void)
   shownView = separate ? BlueViewSeparate
     : [wanted isEqualToString: BlueViewFullScreen] ? BlueViewFullScreen
     : BlueViewWindow;
-  if (separate || (whole && ![self viewModes]))
+  if (separate)
     {
       if (views != nil)
         {
           [views close];
           views = nil;
           windows.hidden = NO;
-          if (whole)
-            {
-              [self showScreen];
-            }
-          else if (![self ownMenusOnly])
+          if (![self ownMenusOnly])
             {
               [self showMenuBar: [self chosenMenuBar]];
             }
@@ -248,8 +236,6 @@ static BOOL ShiftHeld(void)
     }
   else
     {
-      [screenWindow close];
-      screenWindow = nil;
       if (views == nil)
         {
           __weak BlueController *weakSelf = self;
@@ -277,26 +263,15 @@ static BOOL ShiftHeld(void)
   [self showView: wanted];
 }
 
-- (void) viewModesChanged
-{
-  if (!ready)
-    {
-      return;
-    }
-  [self showView: [self viewModes]
-    ? ([self wholeScreen] ? BlueViewWindow : [self view]) : BlueViewSeparate];
-  [preferences showingView: [self view]];
-}
-
 - (void) chooseView: (NSMenuItem *)sender
 {
   [self useView: [sender representedObject]];
 }
 
-/* The View submenu of Blue's menu, when the setting offers it. */
+/* The View submenu of Blue's menu. */
 - (void) addViewMenuTo: (NSMenu *)blue
 {
-  if (![self viewModes] || !ready)
+  if (!ready)
     {
       return;
     }
@@ -410,57 +385,7 @@ static BOOL ShiftHeld(void)
       [views show: [shownView isEqualToString: BlueViewFullScreen]];
       return;
     }
-  if (ready && [self viewModes])
-    {
-      [self useView: BlueViewWindow];
-      return;
-    }
-  if (screenWindow == nil)
-    {
-      NSSize host = [[NSScreen mainScreen] frame].size;
-
-      /* The screen's size is in pixels, a window's content in points. */
-      CGFloat part = 0.75 / BlueHostScale();
-      NSSize size = NSMakeSize(host.width * part, host.height * part);
-      int width = 0, height = 0;
-
-      /* A guest shown whole may have a size of its own: show it as it is,
-         smaller only when the host's screen cannot hold it. */
-      if ([self wholeScreen])
-        {
-          blueEmu->Lock();
-          if (blueEmu->Screen(&width, &height) != NULL && width > 0)
-            {
-              CGFloat fit = MIN(1.0, MIN(0.9 * host.width / BlueScale() / width,
-                                         0.9 * host.height / BlueScale() / height));
-              CGFloat points = fit * BlueScale() / BlueHostScale();
-
-              size = NSMakeSize(floor(width * points),
-                                floor(height * points));
-            }
-          blueEmu->Unlock();
-        }
-
-      screenWindow = [[NSWindow alloc]
-        initWithContentRect: NSMakeRect(0, 0, size.width, size.height)
-                  styleMask: NSTitledWindowMask | NSClosableWindowMask
-                    backing: NSBackingStoreBuffered
-                      defer: NO];
-      [screenWindow setTitle: @"Blue Environment"];
-      [screenWindow setReleasedWhenClosed: NO];
-      BlueScreenView *view = [[BlueScreenView alloc]
-        initWithFrame: [[screenWindow contentView] bounds]];
-      [screenWindow setContentView: view];
-      if ([self wholeScreen])
-        {
-          /* Its pointer follows the host's without a button down. */
-          [screenWindow setAcceptsMouseMovedEvents: YES];
-          [screenWindow makeFirstResponder: view];
-        }
-      [screenWindow center];
-      [view start];
-    }
-  [screenWindow makeKeyAndOrderFront: nil];
+  [self useView: BlueViewWindow];
 }
 
 - (void) fail: (NSString *)why
@@ -484,7 +409,8 @@ static BOOL ShiftHeld(void)
   if ([self wholeScreen])
     {
       [self ownMenu];
-      [self showScreen];
+      /* Not kept as a choice: the last one is restored below. */
+      [self showView: BlueViewWindow];
     }
   else if ([backend respondsToSelector: @selector(ownMenusOnly)]
            && [backend ownMenusOnly])
@@ -513,20 +439,13 @@ static BOOL ShiftHeld(void)
         }
     }
   [startup close];
-  if ([self viewModes])
-    {
-      NSString *last = [[NSUserDefaults standardUserDefaults]
-                         stringForKey: BlueViewDefault];
+  NSString *last = [[NSUserDefaults standardUserDefaults]
+                     stringForKey: BlueViewDefault];
 
-      if (last != nil && !([self wholeScreen]
-                           && [last isEqualToString: BlueViewSeparate]))
-        {
-          [self showView: last];
-        }
-      else
-        {
-          [self refreshViewMenu];
-        }
+  if (last != nil && !([self wholeScreen]
+                       && [last isEqualToString: BlueViewSeparate]))
+    {
+      [self showView: last];
     }
   for (NSString *path in toOpen)
     {
@@ -548,7 +467,7 @@ static BOOL ShiftHeld(void)
 /* The guest is on screen as a whole, or shutting down. */
 - (BOOL) busy
 {
-  NSWindow *shown = [views window] ?: screenWindow;
+  NSWindow *shown = [views window];
 
   return quitting || ([shown isVisible] && ![shown isMiniaturized]);
 }
@@ -673,15 +592,14 @@ static BOOL ShiftHeld(void)
 }
 
 /* The startup window closing leaves Blue with its menus only, or with the
-   screen window, which GNUstep may not count yet. */
+   window of its screen, which GNUstep may not count yet. */
 - (BOOL) applicationShouldTerminateAfterLastWindowClosed: (NSApplication *)app
 {
   if (waiting)
     {
       return YES;
     }
-  return [self wholeScreen] && ![screenWindow isVisible]
-    && ![[views window] isVisible];
+  return [self wholeScreen] && ![[views window] isVisible];
 }
 
 /* Start times differ between emulators and between their systems. */
@@ -1049,9 +967,11 @@ static BOOL ShiftHeld(void)
       blueEmu->SetMuted(1);
     }
   [download stop];
+  /* Before the menu bar: closing a window after its menu was replaced can
+     crash in GNUstep. */
+  [windows stop];
   [menuBar stop];
   [standIns stop];
-  [windows stop];
   if (started && !forced)
     {
       [backend shutDown];

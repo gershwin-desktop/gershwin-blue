@@ -31,9 +31,8 @@
 "Preferences" = "Preferences";
 "Startup system:" = "Startup system:";
 "Used the next time Blue starts." = "Used the next time Blue starts.";
-"Menu bar:" = "Menu bar:";
-"Blue Environment" = "Blue Environment";
-"Gershwin window frames" = "Gershwin window frames";
+"Use host menu bar" = "Use host menu bar";
+"Use host window decorations" = "Use host window decorations";
 "Pause when not in use" = "Pause when not in use";
 "Suppress boot chime" = "Suppress boot chime";
 "Disks and CDs..." = "Disks and CDs...";
@@ -44,7 +43,6 @@
 "Show startup screen" = "Show startup screen";
 "Stop" = "Stop";
 "Runs on:" = "Runs on:";
-"Window and Full Screen views" = "Window and Full Screen views";
 "View:" = "View:";
 "Separate Windows" = "Separate Windows";
 "In a Window" = "In a Window";
