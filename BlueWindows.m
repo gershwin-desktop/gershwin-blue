@@ -383,6 +383,25 @@ static void Follow(BlueWindow *window, NSRect was, NSRect is)
   settle = [NSDate timeIntervalSinceReferenceDate] + 0.5;
 }
 
+/*
+ * Under a scale factor a titled window takes the size of its content in
+ * points, though its place, like all of a borderless window's frame, is in
+ * host pixels.  These turn one kind of content rectangle into the other.
+ */
+static NSRect TitledContent(NSRect pixels)
+{
+  pixels.size.width /= BlueHostScale();
+  pixels.size.height /= BlueHostScale();
+  return pixels;
+}
+
+static NSRect PixelContent(NSRect titled)
+{
+  titled.size.width = round(titled.size.width * BlueHostScale());
+  titled.size.height = round(titled.size.height * BlueHostScale());
+  return titled;
+}
+
 @interface BlueWindowView : NSView
 - (NSPoint) guestPointer;
 @property (strong) NSBitmapImageRep *rep;
@@ -421,8 +440,10 @@ BLUE_FILES_DROP_METHODS
      Dock say, shows its top left part rather than all of it squeezed. */
   if (window->framed && _rep != nil)
     {
-      where = NSMakeRect(0, NSHeight(where) - [_rep pixelsHigh],
-                         [_rep pixelsWide], [_rep pixelsHigh]);
+      CGFloat wide = [_rep pixelsWide] / BlueHostScale();
+      CGFloat high = [_rep pixelsHigh] / BlueHostScale();
+
+      where = NSMakeRect(0, NSHeight(where) - high, wide, high);
     }
   [_rep drawInRect: where];
 }
@@ -443,9 +464,11 @@ BLUE_FILES_DROP_METHODS
   NSPoint p = [self convertPoint: [window mouseLocationOutsideOfEventStream]
                         fromView: nil];
 
-  return NSMakePoint(NSMinX(window->part) + floor(p.x / BlueScale()),
+  CGFloat points = BlueHostScale() / BlueScale();
+
+  return NSMakePoint(NSMinX(window->part) + floor(p.x * points),
                      NSMinY(window->part)
-                       + floor((NSHeight([self bounds]) - p.y) / BlueScale()));
+                       + floor((NSHeight([self bounds]) - p.y) * points));
 }
 
 - (void) mouseDown: (NSEvent *)event
@@ -768,6 +791,10 @@ static void Ask(const char *what, Window window, long first, long second)
   NSUInteger style = !framed ? NSBorderlessWindowMask
     : NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask
       | (zoomable ? NSResizableWindowMask : 0);
+  if (framed)
+    {
+      frame = TitledContent(frame);
+    }
   BlueWindow *window = [[BlueWindow alloc] initWithContentRect: frame
     styleMask: style
       backing: NSBackingStoreBuffered defer: NO];
@@ -1053,7 +1080,7 @@ static void Ask(const char *what, Window window, long first, long second)
 {
   NSTimeInterval time = [NSDate timeIntervalSinceReferenceDate];
   NSRect want = BlueHostFrame(window->part);
-  NSRect have = [window contentRectForFrameRect: [window frame]];
+  NSRect have = PixelContent([window contentRectForFrameRect: [window frame]]);
   BOOL held = ButtonHeld();
 
   if (window->adjusting)
@@ -1083,7 +1110,8 @@ static void Ask(const char *what, Window window, long first, long second)
           window->wanted = want;
           window->setAt = time;
           window->seen = want;
-          [window setFrame: [window frameRectForContentRect: want] display: NO];
+          [window setFrame: [window frameRectForContentRect: TitledContent(want)]
+                   display: NO];
         }
     }
   else if (window->setAt && time - window->setAt < 0.7)

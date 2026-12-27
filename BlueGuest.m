@@ -11,7 +11,10 @@
 #include <math.h>
 #include <unistd.h>
 
-CGFloat BlueScale(void)
+NSString * const BlueUseScaleDefault = @"BlueUseScaleFactor";
+NSString * const BlueWholeScaleDefault = @"BlueScaleToWholeMultiples";
+
+CGFloat BlueHostScale(void)
 {
   static CGFloat scale;
 
@@ -21,6 +24,26 @@ CGFloat BlueScale(void)
       if (scale <= 0)
         {
           scale = 1;
+        }
+    }
+  return scale;
+}
+
+CGFloat BlueScale(void)
+{
+  static CGFloat scale;
+
+  if (scale == 0)
+    {
+      NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+
+      [defaults registerDefaults: @{ BlueUseScaleDefault: @YES,
+                                     BlueWholeScaleDefault: @YES }];
+      scale = [defaults boolForKey: BlueUseScaleDefault] ? BlueHostScale() : 1;
+      /* The nearest whole one, halves going up: 2 for 1.5. */
+      if ([defaults boolForKey: BlueWholeScaleDefault])
+        {
+          scale = MAX(1, floor(scale + 0.5));
         }
     }
   return scale;

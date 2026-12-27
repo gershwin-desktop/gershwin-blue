@@ -173,13 +173,22 @@ static BOOL ShiftHeld(void)
 
   [blue addItemWithTitle: @"Preferences..."
                   action: @selector(showPreferences:) keyEquivalent: @","];
+  [blue addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
   if (!waiting && [self hasDrives])
     {
       [blue addItemWithTitle: @"Disks and CDs..."
                       action: @selector(showLibrary:) keyEquivalent: @""];
     }
   BlueDiskImagesMenu(blue);
+  if (![[blue itemArray].lastObject isSeparatorItem])
+    {
+      [blue addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
+    }
   BlueInstancesAddMenu(blue);
+  if (![[blue itemArray].lastObject isSeparatorItem])
+    {
+      [blue addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
+    }
   [blue addItemWithTitle: @"Quit" action: @selector(terminate:)
            keyEquivalent: @"q"];
   [main setSubmenu: blue
@@ -231,7 +240,7 @@ static BOOL ShiftHeld(void)
       NSSize host = [[NSScreen mainScreen] frame].size;
 
       /* The screen's size is in pixels, a window's content in points. */
-      CGFloat part = 0.75 / BlueScale();
+      CGFloat part = 0.75 / BlueHostScale();
       NSSize size = NSMakeSize(host.width * part, host.height * part);
       int width = 0, height = 0;
 
@@ -244,8 +253,10 @@ static BOOL ShiftHeld(void)
             {
               CGFloat fit = MIN(1.0, MIN(0.9 * host.width / BlueScale() / width,
                                          0.9 * host.height / BlueScale() / height));
+              CGFloat points = fit * BlueScale() / BlueHostScale();
 
-              size = NSMakeSize(floor(width * fit), floor(height * fit));
+              size = NSMakeSize(floor(width * points),
+                                floor(height * points));
             }
           blueEmu->Unlock();
         }

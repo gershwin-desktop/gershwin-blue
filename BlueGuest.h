@@ -8,8 +8,15 @@
 
 /* The running Mac OS, as the emulator built into Blue shows it. */
 
-/* How many host pixels one Mac pixel takes each way: GSScaleFactor as it was
-   when Blue started, as the Mac's screen is sized for it then. */
+/* The preferences: follow GSScaleFactor (on by default), and then only by
+   whole multiples (on by default). */
+extern NSString * const BlueUseScaleDefault;
+extern NSString * const BlueWholeScaleDefault;
+
+/* GSScaleFactor: how many host pixels one point takes each way. */
+CGFloat BlueHostScale(void);
+/* How many host pixels one Mac pixel takes each way, as the preferences had
+   it when Blue started: the Mac's screen is sized for it then. */
 CGFloat BlueScale(void);
 /* BlueGuestImage() of part of a picture whose rows are "stride" pixels. */
 NSBitmapImageRep *BlueGuestImagePart(const uint32_t *pixels, int stride,

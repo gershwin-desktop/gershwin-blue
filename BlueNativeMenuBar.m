@@ -52,6 +52,15 @@ static void Vanish(NSWindow *w)
     }
 }
 
+static void Line(NSMenu *menu)
+{
+  if ([menu numberOfItems] > 0
+      && ![(NSMenuItem *)[menu itemAtIndex: [menu numberOfItems] - 1] isSeparatorItem])
+    {
+      [menu addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
+    }
+}
+
 @implementation BlueNativeMenuBar
 {
   NSArray *menus;
@@ -84,6 +93,7 @@ static void Vanish(NSWindow *w)
                                        action: @selector(showPreferences:)
                                 keyEquivalent: @","];
   [item setTarget: preferencesTarget];
+  Line(blue);
   item = (NSMenuItem *)[blue addItemWithTitle: @"Disks and CDs..."
                                        action: @selector(showLibrary:)
                                 keyEquivalent: @""];
@@ -109,11 +119,14 @@ static void Vanish(NSWindow *w)
                                  keyEquivalent: @""]];
     }
   BlueDiskImagesMenu(blue);
+  Line(blue);
   BlueInstancesAddMenu(blue);
+  Line(blue);
   item = (NSMenuItem *)[blue addItemWithTitle: @"Show Blue Menu Bar"
                                        action: @selector(useBlueMenuBar:)
                                 keyEquivalent: @""];
   [item setTarget: preferencesTarget];
+  Line(blue);
   /* No Command-Q: it quits the Mac application. */
   [blue addItemWithTitle: @"Quit Blue" action: @selector(terminate:)
            keyEquivalent: @""];
@@ -217,20 +230,13 @@ static void Vanish(NSWindow *w)
   return item;
 }
 
-static void Line(NSMenu *menu)
-{
-  if ([menu numberOfItems] > 0
-      && ![(NSMenuItem *)[menu itemAtIndex: [menu numberOfItems] - 1] isSeparatorItem])
-    {
-      [menu addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
-    }
-}
-
 /* Control Panels and the Chooser, which the Mac has in its Apple menu, go in
-   Blue's own menu, above the items for the menu bar and quitting. */
+   Blue's own menu, a group of their own above the items for the menu bar and
+   quitting. */
 - (void) addSystemItemsTo: (NSMenu *)blue
 {
-  NSInteger at = [blue numberOfItems] - 2;
+  NSInteger at = [blue indexOfItemWithTitle: @"Show Blue Menu Bar"];
+  NSInteger first = at;
 
   for (NSDictionary *d in menus)
     {
@@ -258,6 +264,10 @@ static void Line(NSMenu *menu)
               [blue insertItem: item atIndex: at++];
             }
         }
+    }
+  if (at > first)
+    {
+      [blue insertItem: (id<NSMenuItem>)[NSMenuItem separatorItem] atIndex: at];
     }
 }
 

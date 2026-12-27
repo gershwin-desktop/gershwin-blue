@@ -187,7 +187,10 @@ it.
 
 With a UI scale factor (`GSScaleFactor`), windows, menus and the pointer are
 larger by it and the guest's screen is that much smaller, at least 640x480.
-The factor is read when Blue starts.
+By default the factor is rounded to the nearest whole number, halves going up
+(1.5 gives 2), so that every guest pixel stays sharp. Preferences can turn
+that off ("Scale to whole multiples"), or not scale at all ("Use Scale
+Factor"). Blue reads all of this when it starts.
 
 ## Several environments at once
 

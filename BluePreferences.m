@@ -9,6 +9,7 @@
 
 #import "BlueBackends.h"
 #import "BlueDownload.h"
+#import "BlueGuest.h"
 #import "BlueIdle.h"
 #import "BlueRecovery.h"
 #import "BlueStorage.h"
@@ -58,6 +59,7 @@ NSString * const BlueMenuBarGershwin = @"native";
   NSPopUpButton *choice;
   NSPopUpButton *system;
   NSPopUpButton *runs;
+  NSButton *whole;
   NSArray *systems;
   BlueStorage *storage;
 }
@@ -176,7 +178,7 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
 
   systems = BlueStartupSystems();
   several = [systems count] > 1;
-  height = 168 + (several ? 88 : 0) + (frames ? 26 : 0);
+  height = 238 + (several ? 88 : 0) + (frames ? 26 : 0);
   window = [[NSWindow alloc]
     initWithContentRect: NSMakeRect(0, 0, Width, height)
               styleMask: NSTitledWindowMask | NSClosableWindowMask
@@ -239,10 +241,28 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
                   on: [defaults boolForKey: BlueNativeFramesDefault] at: y];
       y -= 26;
     }
-  [defaults registerDefaults: @{ BluePauseDefault: @YES }];
+  [defaults registerDefaults: @{ BluePauseDefault: @YES,
+                                 BlueUseScaleDefault: @YES,
+                                 BlueWholeScaleDefault: @YES }];
   [self checkbox: NSLocalizedString(@"Pause when not in use", @"")
           action: @selector(pause:)
               on: [defaults boolForKey: BluePauseDefault] at: y];
+
+  y -= 26;
+  [self checkbox: NSLocalizedString(@"Use Scale Factor", @"")
+          action: @selector(useScale:)
+              on: [defaults boolForKey: BlueUseScaleDefault] at: y];
+  y -= 26;
+  whole = [self checkbox: NSLocalizedString(@"Scale to whole multiples", @"")
+                  action: @selector(wholeScale:)
+                      on: [defaults boolForKey: BlueWholeScaleDefault] at: y];
+  [whole setFrame: NSMakeRect(Field + 18, y, FieldWidth - 18, 24)];
+  [whole setEnabled: [defaults boolForKey: BlueUseScaleDefault]];
+  NSTextField *later = [self text:
+    NSLocalizedString(@"Used the next time Blue starts.", @"")
+    frame: NSMakeRect(Field - 2, y - 20, FieldWidth, 18)];
+
+  [later setFont: [NSFont systemFontOfSize: [NSFont smallSystemFontSize]]];
 
   CGFloat third = (Width - 2 * Margin - 2 * 8) / 3;
   if (![_delegate waiting] && [_delegate hasDrives])
@@ -336,6 +356,22 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
   [[NSUserDefaults standardUserDefaults]
     setBool: [sender state] == NSOnState
      forKey: BluePauseDefault];
+}
+
+- (void) useScale: (id)sender
+{
+  BOOL on = [sender state] == NSOnState;
+
+  [[NSUserDefaults standardUserDefaults] setBool: on
+                                          forKey: BlueUseScaleDefault];
+  [whole setEnabled: on];
+}
+
+- (void) wholeScale: (id)sender
+{
+  [[NSUserDefaults standardUserDefaults]
+    setBool: [sender state] == NSOnState
+     forKey: BlueWholeScaleDefault];
 }
 
 - (void) library: (id)sender
