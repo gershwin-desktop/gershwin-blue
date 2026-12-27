@@ -33,8 +33,8 @@ Blue_OBJC_FILES += BlueText.m
 Blue_CC_FILES += Common/BlueDisk.cpp
 # The library's collections on archive.org.
 Blue_OBJC_FILES += BlueCollections.m
-# Disk images opened from this computer.
-Blue_OBJC_FILES += BlueDiskImages.m
+# Disk images opened from this computer, and the printer.
+Blue_OBJC_FILES += BlueDiskImages.m BluePrint.m
 Blue_GUI_LIBS = -lX11 -lXext -lcurl
 Blue_RESOURCE_FILES = Icons/BlueArchive.png Icons/BlueEncoded.png \
 	Icons/BlueDiskImage.png

@@ -453,6 +453,22 @@ static NSData *MacPath(NSString *path, NSString *shared)
   return mac;
 }
 
+NSString *BlueFilesMacPath(NSString *hostPath)
+{
+  NSString *shared = Resolved(BlueFilesSharedFolder());
+  NSString *folder = Resolved([hostPath stringByDeletingLastPathComponent]);
+
+  if (shared == nil || folder == nil)
+    {
+      return nil;
+    }
+  NSData *mac = MacPath([folder stringByAppendingPathComponent:
+                          [hostPath lastPathComponent]], shared);
+
+  return mac ? [NSString stringWithCString: [mac bytes]
+                                  encoding: NSMacOSRomanStringEncoding] : nil;
+}
+
 /* A MacBinary header, so that other ".bin" files are left alone. */
 static BOOL IsMacBinary(NSString *path)
 {

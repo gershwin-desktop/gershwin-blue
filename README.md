@@ -102,6 +102,14 @@ window (`.dsk`, `.img`, `.image`, `.iso`, `.toast`, `.cdr`, `.hfv`, `.dc42`,
 raw CD `.bin`), puts it into a drive, locked so that it is never changed, and
 opens its window. **Eject** in the Blue menu takes it out again.
 
+Printing from a program in the environment goes to the computer's default
+printer. Where there is none, or with the `BluePrintToPDF` default set, it
+becomes a PDF in Documents. No printer needs setting up: Blue gives the
+environment one called "Gershwin Printer" by itself, over its first two starts
+(a small window appears briefly each time), so printing works from the third
+start on. This needs the SheepRazor backend with system 9, and Ghostscript for
+the PDF.
+
 **Library...** in Preferences (**Disks and CDs...** in Gershwin's menu) puts
 disks from a third-party web archive into the environment while it runs:
 

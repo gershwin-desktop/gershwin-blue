@@ -16,6 +16,7 @@
 #import "BlueLibrary.h"
 #import "BlueMedia.h"
 #import "BlueNativeMenuBar.h"
+#import "BluePrint.h"
 #import "BlueOverlayMenuBar.h"
 #import "BluePreferences.h"
 #import "BlueRecovery.h"
@@ -290,6 +291,7 @@ static BOOL ShiftHeld(void)
       BlueFilesOpen(path);
     }
   toOpen = nil;
+  BluePrintSetUp([self folder], backend);
   __weak BlueController *weakSelf = self;
   idle = [[BlueIdle alloc] initWithBusyCheck: ^BOOL {
       return [weakSelf busy];
@@ -488,6 +490,7 @@ static BOOL ShiftHeld(void)
 
   BlueFilesAllowRoot([backend respondsToSelector: @selector(sharesRoot)]
                        && [backend sharesRoot]);
+  BluePrintStart();
   NSString *error = [backend startInFolder: [self folder]
                                     shared: BlueFilesSharedFolder()
                                     drives: [media drives]

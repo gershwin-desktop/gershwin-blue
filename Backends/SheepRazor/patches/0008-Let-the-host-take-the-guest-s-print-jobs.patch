@@ -1,0 +1,38 @@
+Subject: [PATCH] Let the host take the guest's print jobs
+
+--- a/BasiliskII/src/slirp/tcp_subr.c	2026-12-26 23:19:08.064300592 +0000
++++ b/BasiliskII/src/slirp/tcp_subr.c	2026-12-26 23:19:08.094953564 +0000
+@@ -41,6 +41,7 @@
+ #define WANT_SYS_IOCTL_H
+ #include <stdlib.h>
+ #include <slirp.h>
++#include <sys/un.h>
+ 
+ /* patchable/settable parameters for tcp */
+ int 	tcp_mssdflt = TCP_MSS;
+@@ -397,6 +398,25 @@
+   DEBUG_CALL("tcp_fconnect");
+   DEBUG_ARG("so = %lx", (long )so);
+ 
++  /* The guest's printer (LPD on the host alias) is Blue itself, which
++     listens on a socket only this user can reach: port 515 would need root. */
++  const char *print = getenv("BLUE_PRINT_SOCKET");
++
++  if (print != NULL && so->so_fport == htons(515)
++      && so->so_faddr.s_addr == htonl(ntohl(special_addr.s_addr) | CTL_ALIAS)) {
++    struct sockaddr_un name;
++
++    memset(&name, 0, sizeof(name));
++    name.sun_family = AF_UNIX;
++    strncpy(name.sun_path, print, sizeof(name.sun_path) - 1);
++    if ((so->s = socket(AF_UNIX, SOCK_STREAM, 0)) < 0)
++      return -1;
++    fd_nonblock(so->s);
++    ret = connect(so->s, (struct sockaddr *)&name, sizeof(name));
++    soisfconnecting(so);
++    return ret;
++  }
++
+   if( (ret=so->s=socket(AF_INET,SOCK_STREAM,0)) >= 0) {
+     int opt, s=so->s;
+     struct sockaddr_in addr;

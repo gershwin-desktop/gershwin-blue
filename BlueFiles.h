@@ -24,6 +24,10 @@ NSString *BlueFilesImportFolder(void);
    starting.  NO when there is nothing to open or it cannot be copied. */
 BOOL BlueFilesOpen(NSString *hostPath);
 
+/* What the guest calls "hostPath", which it must be able to see; nil when
+   it cannot.  The folder of a file to be made there is enough. */
+NSString *BlueFilesMacPath(NSString *hostPath);
+
 /* Dropping files on a view that shows the guest: register it for
    BlueFilesDragTypes() and put BLUE_FILES_DROP_METHODS in its class. */
 NSArray *BlueFilesDragTypes(void);
