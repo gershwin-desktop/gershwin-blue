@@ -26,6 +26,7 @@
 #include "thunks.h"
 
 #include "BlueEmu.h"
+#include "BlueGuestApps.h"
 
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static std::deque<std::string> wanted;
@@ -58,7 +59,6 @@ enum {
 };
 static uint32 scratch = 0;
 
-extern void BlueEmuAppsHook(const M68kRegisters *regs);		// apps_blue.cpp
 
 static int16 run(uint32 code, const M68kRegisters *regs, uint32 a2 = 0, uint32 a3 = 0)
 {
@@ -144,7 +144,7 @@ static void set_front(const M68kRegisters *regs, uint32 psn)
 	run(front, regs, psn);
 }
 
-/* For apps_blue.cpp. */
+/* For BlueGuestApps.cpp. */
 void BlueEmuSetFront(const M68kRegisters *regs, uint32 psn)
 {
 	set_front(regs, psn);

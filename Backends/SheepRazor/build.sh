@@ -49,7 +49,7 @@ done
 
 unix=$out/tree/SheepRazor/src/Unix
 cp "$top"/Emulator/*.cpp "$common"/BlueEmu.h "$common"/BlueEmuAPI.cpp \
-    "$common"/BlueDisk.h "$common"/BlueDisk*.cpp "$unix/"
+    "$common"/BlueDisk.h "$common"/BlueDisk*.cpp "$common"/BlueGuestApps.* "$unix/"
 # Blue's own file system access in place of the emulator's.
 cp "$common"/BlueMacName.h "$common"/BlueReach.h "$unix/"
 rm -f "$unix/extfs_unix.cpp"
@@ -66,7 +66,7 @@ audio=../dummy/audio_dummy.cpp
 [ -f audio_blue.cpp ] && audio=audio_blue.cpp
 clip=../dummy/clip_dummy.cpp
 [ -f clip_blue.cpp ] && clip=clip_blue.cpp
-sys="video_blue.cpp open_blue.cpp apps_blue.cpp pause_blue.cpp BlueEmuAPI.cpp BlueDisk.cpp BlueDiskGeneric.cpp
+sys="video_blue.cpp open_blue.cpp BlueGuestApps.cpp pause_blue.cpp BlueEmuAPI.cpp BlueDisk.cpp BlueDiskGeneric.cpp
      extfs_unix.cpp ../dummy/prefs_dummy.cpp
      serial_unix.cpp ether_unix.cpp Linux/scsi_linux.cpp
      ../dummy/prefs_editor_dummy.cpp $audio $clip"

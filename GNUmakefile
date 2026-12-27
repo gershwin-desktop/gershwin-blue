@@ -20,7 +20,7 @@ APP_NAME = Blue
 Blue_OBJC_FILES = main.m BlueBackends.m BlueGuest.m BlueGuestMenus.m \
 	BlueNativeMenuBar.m BlueOverlayMenuBar.m BluePreferences.m \
 	BlueDownload.m BlueScreenView.m BlueStartup.m BlueWindows.m \
-	BluePointer.m BlueScroll.m BlueKeyboard.m BlueTyping.m BlueClipboard.m BlueFiles.m BlueStandIns.m BlueIdentity.m \
+	BluePointer.m BlueScroll.m BlueKeyboard.m BlueTyping.m BlueClipboard.m BlueFiles.m BlueStandIns.m BlueEnvironment.m BlueIdentity.m \
 	BlueMedia.m BlueLibrary.m
 # Setting up, pausing when idle, and what follows when the guest fails.
 Blue_OBJC_FILES += BlueSetup.m BlueIdle.m BlueRecovery.m

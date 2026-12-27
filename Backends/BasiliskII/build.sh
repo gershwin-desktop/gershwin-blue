@@ -44,7 +44,7 @@ done
 
 unix=$out/tree/BasiliskII/src/Unix
 cp "$top"/Emulator/*.cpp "$top"/Emulator/blue.h "$common"/BlueEmu.h "$common"/BlueEmuAPI.cpp \
-    "$common"/BlueDisk.h "$common"/BlueDisk*.cpp "$unix/"
+    "$common"/BlueDisk.h "$common"/BlueDisk*.cpp "$common"/BlueGuestApps.* "$unix/"
 # Blue's own file system access in place of the emulator's.
 cp "$common"/BlueMacName.h "$common"/BlueReach.h "$unix/"
 rm -f "$unix/extfs_unix.cpp"
@@ -59,11 +59,11 @@ run ./configure --disable-sdl-video --disable-sdl-audio --with-gtk=no \
 
 # The sources the system decides; Blue's own in place of the X11, sound and
 # clipboard drivers.
-sys="video_blue.cpp windows_blue.cpp guest_blue.cpp library_blue.cpp
+sys="video_blue.cpp windows_blue.cpp guest_blue.cpp BlueGuestApps.cpp library_blue.cpp
      pause_blue.cpp audio_blue.cpp clip_blue.cpp BlueEmuAPI.cpp BlueDisk.cpp BlueDiskGeneric.cpp
      extfs_unix.cpp serial_unix.cpp ether_unix.cpp Linux/scsi_linux.cpp
      ../dummy/prefs_editor_dummy.cpp main_unix.cpp prefs_unix.cpp"
-flags="-g -O2 -fPIC -fno-strict-aliasing -fwrapv -DBLUE_LIBRARY"
+flags="-g -O2 -fPIC -fno-strict-aliasing -fwrapv -DBLUE_LIBRARY -DBLUE_BASILISK"
 say "compiling"
 run make -j"${JOBS:-4}" library CXXFLAGS="$flags" CFLAGS="-g -O2 -fPIC -DBLUE_LIBRARY" \
         SYSSRCS="$(echo $sys)" LIBS="-lpthread -lrt -lm -lasound -lX11 -lcurl" || failed "Compiling"

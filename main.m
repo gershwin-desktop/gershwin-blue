@@ -25,6 +25,7 @@
 #import "BlueStartup.h"
 #import "BlueWindows.h"
 #import "BlueStandIns.h"
+#import "BlueEnvironment.h"
 
 #include <X11/Xlib.h>
 #include <signal.h>
@@ -91,6 +92,8 @@ static BOOL ShiftHeld(void)
   BOOL quitting, forced;
   /* Files to open once the guest has started. */
   NSMutableArray *toOpen;
+  NSArray *switching;               /* the next Blue's arguments */
+  NSDate *switchAsked;
   /* Started with Shift held: Preferences only, until "Start" there. */
   BOOL waiting;
   NSString *loadedSystem;
@@ -282,8 +285,22 @@ static BOOL ShiftHeld(void)
     {
       [self showMenuBar: [stored isEqualToString: BlueMenuBarMacOS]
                            ? BlueMenuBarMacOS : BlueMenuBarGershwin];
-      standIns = [[BlueStandIns alloc] initWithWindows: windows];
+      standIns = [[BlueStandIns alloc] initWithWindows: windows
+        environment: BlueEnvironmentOf(backend)];
+      [[NSNotificationCenter defaultCenter] addObserver: self
+        selector: @selector(switchAsked:)
+            name: BlueStandInsSwitch object: standIns];
+      [[NSNotificationCenter defaultCenter] addObserver: self
+        selector: @selector(standInUsed:)
+            name: BlueStandInsUsed object: standIns];
       [standIns start];
+      /* What this Blue was started to open. */
+      NSString *program = [[NSUserDefaults standardUserDefaults]
+                            stringForKey: @"BlueOpen"];
+      if (program != nil)
+        {
+          [standIns open: program];
+        }
     }
   [startup close];
   for (NSString *path in toOpen)
@@ -535,6 +552,53 @@ static BOOL ShiftHeld(void)
     }
 }
 
+- (void) standInUsed: (NSNotification *)note
+{
+  [idle wake];
+}
+
+/*
+ * A program kept in the Dock belongs to another environment: one Blue runs one
+ * at a time, so it asks to start again with that one.  The guest is shut down
+ * as for Quit, so that its programs can ask about unsaved work.
+ */
+- (void) switchAsked: (NSNotification *)note
+{
+  NSDictionary *wanted = [[note userInfo] objectForKey: @"environment"];
+  NSString *path = [[note userInfo] objectForKey: @"path"];
+  NSString *program = [[path componentsSeparatedByString: @":"] lastObject];
+  NSString *title = BlueEnvironmentTitle(wanted);
+
+  if (switching != nil && [switchAsked timeIntervalSinceNow] > -60)
+    {
+      return;
+    }
+  [NSApp activateIgnoringOtherApps: YES];
+  if (![BlueBackendNames() containsObject:
+         [wanted objectForKey: BlueEnvironmentBackend]])
+    {
+      NSRunAlertPanel([NSString stringWithFormat:
+          @"\u201c%@\u201d cannot be opened", program], @"%@", @"OK", nil, nil,
+        [NSString stringWithFormat: @"It needs %@, which this Blue "
+          @"Environment does not include.", title]);
+      return;
+    }
+  if (NSRunAlertPanel(
+        [NSString stringWithFormat: @"Restart to open \u201c%@\u201d?", program],
+        @"%@", @"Restart", @"Cancel", nil,
+        [NSString stringWithFormat: @"It belongs to %@, and %@ is running. "
+          @"Programs that are open will quit and can ask you to save first.",
+          title, BlueEnvironmentTitle(BlueEnvironmentOf(backend))])
+      != NSAlertDefaultReturn)
+    {
+      return;
+    }
+  switching = [BlueEnvironmentArguments(wanted)
+                arrayByAddingObjectsFromArray: @[ @"-BlueOpen", path ]];
+  switchAsked = [NSDate date];
+  [NSApp terminate: nil];
+}
+
 /*
  * Another Blue takes over once this one has gone: it cannot be run again in
  * this process, which the system already knows under Blue's name.
@@ -545,6 +609,22 @@ static BOOL ShiftHeld(void)
   NSMutableDictionary *environment
     = [[[NSProcessInfo processInfo] environment] mutableCopy];
   NSArray *arguments = [[NSProcessInfo processInfo] arguments];
+
+  if (switching != nil)
+    {
+      arguments = [BlueEnvironmentStripped(arguments)
+                    arrayByAddingObjectsFromArray: switching];
+    }
+  else if ([arguments containsObject: @"-BlueOpen"])
+    {
+      /* The same environment again, without opening that once more. */
+      NSMutableArray *kept = [arguments mutableCopy];
+      NSUInteger at = [kept indexOfObject: @"-BlueOpen"];
+
+      [kept removeObjectsInRange:
+              NSMakeRange(at, MIN(2, [kept count] - at))];
+      arguments = kept;
+    }
 
   [environment setObject: @"1" forKey: BlueStartNow];
   [task setEnvironment: environment];
@@ -561,7 +641,10 @@ static BOOL ShiftHeld(void)
 
 - (void) startAgain
 {
+  /* With what has been chosen, not what this one was started with. */
+  switching = @[];
   [self launchAnother];
+  switching = nil;
   [NSApp terminate: nil];
 }
 
@@ -640,6 +723,12 @@ static BOOL ShiftHeld(void)
   if (resetting)
     {
       BlueRecoveryWantReset();
+      [self launchAnother];
+    }
+  /* Not long after it was asked for: a quit that was given up on, because a
+     program had unsaved work, must not switch a later one. */
+  else if (switching != nil && [switchAsked timeIntervalSinceNow] > -300)
+    {
       [self launchAnother];
     }
   /* Else the guest is heard beeping as it is asked to shut down.  Nothing

@@ -73,11 +73,12 @@ off.
   box get Gershwin's frame in place of the environment's; its buttons and edges
   act on the window in the environment, which can still ask before closing.
   Dialogs, palettes and very narrow windows keep their own look.
-- With SheepRazor, each program running in the environment has its icon in the
-  Dock. Clicking it brings the program forward, and **Quit** on it asks the
+- With SheepRazor and BasiliskII, each program running in the environment has its
+  icon in the Dock. Clicking it brings the program forward, and **Quit** on it asks the
   program to quit. Its windows show the same icon in Alt-Tab. Keep it in the
   Dock and clicking it later opens the program, starting Blue first if need
-  be.
+  be, with the backend and system it was kept from. If another system is
+  running, Blue asks before it restarts with that one.
 - Your files are in the environment, on a volume called Gershwin, and are
   opened and saved where they are. It shows the home folder and the other
   places people keep things, not the system's folders, and never devices. The

@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <assert.h>
 #include <deque>
 #include <map>
 #include <string>
@@ -30,6 +31,7 @@
 #include "main.h"
 
 #include "blue.h"
+#include "BlueGuestApps.h"
 
 /* Low memory. */
 enum { Ticks = 0x016a, jGNEFilter = 0x029a, CurApName = 0x0910, CrsrState = 0x08d0,
@@ -54,7 +56,13 @@ enum {
 	SIZE = 600
 };
 
+/* A second block, for BlueGuestApps.cpp's code and data. */
+enum { APPS_SIZE = 16384 };
+
 static uint32 block = 0;
+static uint32 apps = 0, apps_used = 0;
+static std::map<const uint8 *, uint32> procedures;
+static bool finder_ready = false;
 static bool installed = false;
 
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -68,6 +76,26 @@ static bool logging(void)
 {
 	static const bool on = getenv("BLUE_BASILISK_LOG") != NULL;
 	return on;
+}
+
+uint32 SheepMem::ReserveProc(uint32 size)
+{
+	const uint32 at = apps + apps_used;
+
+	apps_used += (size + 3) & ~3u;
+	assert(apps_used <= APPS_SIZE);
+	return at;
+}
+
+uint32 BlueProcedure(const uint8 *code, uint32 size)
+{
+	uint32 &at = procedures[code];
+
+	if (at == 0) {
+		at = SheepMem::ReserveProc(size);
+		Host2Mac_memcpy(at, code, size);
+	}
+	return at;
 }
 
 void BlueEmuOpen(const char *macPath)
@@ -182,6 +210,28 @@ static bool is_finder(const M68kRegisters *regs)
 }
 
 
+/* For BlueGuestApps.cpp. */
+void BlueEmuSetFront(const M68kRegisters *regs, uint32 psn)
+{
+	set_front(regs, ReadMacInt32(psn), ReadMacInt32(psn + 4));
+}
+
+/* The "quit" Apple event, to the program with the serial number at psn. */
+void BlueEmuSendQuit(const M68kRegisters *regs, uint32 psn, uint32 target,
+                     uint32 event, uint32 reply)
+{
+	// AECreateDesc(typeProcessSerialNumber, psn, 8, &target)
+	if (CALL(Pack8, 2, 0x0825, L(0x70736e20), L(psn), L(8), L(target)) != 0)
+		return;
+	// AECreateAppleEvent('aevt', 'quit', &target, kAutoGenerateReturnID, kAnyTransactionID, &event)
+	if (CALL(Pack8, 2, 0x0b14, L(0x61657674), L(0x71756974), L(target), W(0xffff), L(0), L(event)) == 0) {
+		// AESend(&event, &reply, kAENoReply, kAENormalPriority, kAEDefaultTimeout, NULL, NULL)
+		CALL(Pack8, 2, 0x0d17, L(event), L(reply), L(1), W(0), L(0xffffffff), L(0), L(0));
+		CALL(Pack8, 2, 0x0204, L(event));		// AEDisposeDesc
+	}
+	CALL(Pack8, 2, 0x0204, L(target));
+}
+
 /*
  *  Opening a file: an "open documents" Apple event to the Finder, as if the
  *  user had opened the item on its desktop.
@@ -268,19 +318,18 @@ static void open_waiting(const M68kRegisters *regs)
 {
 	static uint32 finderSince = 0, asked = 0;
 	static uint32 finderHi = 0, finderLo = 0;
-	static bool ready = false;
 
 	pthread_mutex_lock(&mutex);
 	const bool idle = wanted.empty();
 	pthread_mutex_unlock(&mutex);
-	if (idle && ready)
+	if (idle && finder_ready)
 		return;
 
 	const uint32 ticks = ReadMacInt32(Ticks);
 	if (!is_finder(regs)) {
 		// In the background the Finder may not fetch an event for a long
 		// time: bring it forward, at most once a second
-		if (ready && !idle && ticks - asked >= 60) {
+		if (finder_ready && !idle && ticks - asked >= 60) {
 			asked = ticks;
 			set_front(regs, finderHi, finderLo);
 		}
@@ -288,7 +337,7 @@ static void open_waiting(const M68kRegisters *regs)
 	}
 	finderHi = ReadMacInt32(block + PSN);
 	finderLo = ReadMacInt32(block + PSN + 4);
-	if (!ready) {
+	if (!finder_ready) {
 		// Not while it is still starting, when it may be in a dialog and
 		// has no menus yet
 		const uint32 menus = ReadMacInt32(MenuList) & 0x7fffffff;
@@ -299,7 +348,7 @@ static void open_waiting(const M68kRegisters *regs)
 			finderSince = ticks | 1;
 		if (ticks - finderSince < 120)
 			return;
-		ready = true;
+		finder_ready = true;
 	}
 
 	static uint32 again = 0, tries = 0;
@@ -367,7 +416,7 @@ void BlueGuestEvent(const M68kRegisters *regs)
 	static bool busy = false;
 
 	/* Calls made from here fetch events themselves at times. */
-	if (busy || block == 0)
+	if (busy || block == 0 || apps == 0)
 		return;
 	busy = true;
 
@@ -391,6 +440,8 @@ void BlueGuestEvent(const M68kRegisters *regs)
 		}
 	}
 
+	if (finder_ready)
+		BlueEmuAppsHook(regs);
 	open_waiting(regs);
 	select_waiting(regs, layer);
 
@@ -414,6 +465,13 @@ void BlueGuestInstall(void)
 	r.d[0] = SIZE;
 	Execute68kTrap(0xa71e, &r);		// NewPtrSysClear
 	block = r.a[0];
+	r.d[0] = APPS_SIZE;
+	Execute68kTrap(0xa71e, &r);
+	apps = r.a[0];
+	apps_used = 0;
+	procedures.clear();
+	BlueEmuAppsReset();
+	finder_ready = false;
 	installed = false;
 	processes.clear();
 	BlueWindowsForget();

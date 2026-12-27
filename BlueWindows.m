@@ -587,7 +587,7 @@ BLUE_FILES_DROP_METHODS
   Window active;                    /* as last seen */
   BOOL activeOurs;                  /* and whether it was one of these */
   NSString *wanted;                 /* a program to raise, once in front */
-  NSTimeInterval asked, raised;
+  NSTimeInterval wantedAt, raised;
   /* What the Mac is to be asked once its windows are no longer locked. */
   NSMutableArray *asks;
   NSTimeInterval mapped;            /* when a framed window was last made */
@@ -675,7 +675,21 @@ BLUE_FILES_DROP_METHODS
 - (void) raiseProgram: (NSString *)name
 {
   wanted = [name copy];
-  asked = [NSDate timeIntervalSinceReferenceDate];
+  wantedAt = [NSDate timeIntervalSinceReferenceDate];
+}
+
+/* Asks the window manager for something, as a pager does. */
+static void Ask(const char *what, Window window, long first, long second)
+{
+  XEvent e = { .xclient = { .type = ClientMessage, .window = window,
+                            .format = 32 } };
+
+  e.xclient.message_type = XInternAtom(dpy, what, False);
+  e.xclient.data.l[0] = first;
+  e.xclient.data.l[1] = second;
+  XSendEvent(dpy, DefaultRootWindow(dpy), False,
+             SubstructureRedirectMask | SubstructureNotifyMask, &e);
+  XFlush(dpy);
 }
 
 /* The front program's windows, which share its layer with the highlighted
@@ -711,6 +725,22 @@ BLUE_FILES_DROP_METHODS
   else
     {
       [NSApp activateIgnoringOtherApps: YES];
+    }
+  /* GNUstep may still think itself active, and then says nothing, while the
+     Dock's click has made the stand-in the frontmost application: the menu
+     bar would stay the stand-in's. */
+  Ask("_ACTIVATE_APPLICATION", DefaultRootWindow(dpy), getpid(), 0);
+  /* And the keys its program's. */
+  for (int i = 0; i < n; i++)
+    {
+      BlueWindow *front = [windows objectForKey: @(list[i].address)];
+
+      if (list[i].hilited && !list[i].floating && front != nil)
+        {
+          Ask("_NET_ACTIVE_WINDOW",
+              (Window)(uintptr_t)[front windowRef], 2, CurrentTime);
+          break;
+        }
     }
 }
 
@@ -811,7 +841,7 @@ BLUE_FILES_DROP_METHODS
   BluePointerTick([self hovered]);
   if (wanted != nil)
     {
-      NSTimeInterval waited = [NSDate timeIntervalSinceReferenceDate] - asked;
+      NSTimeInterval waited = [NSDate timeIntervalSinceReferenceDate] - wantedAt;
 
       if (waited > 2
           || (waited > 0.2

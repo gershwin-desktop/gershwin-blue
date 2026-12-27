@@ -15,6 +15,7 @@
 
 #import "BlueStandIns.h"
 #import "BlueBackends.h"
+#import "BlueEnvironment.h"
 #import "BlueGuest.h"
 #import "BlueGuestMenus.h"
 #import "BlueIdentity.h"
@@ -42,6 +43,9 @@
 @implementation BlueStandInTask
 @end
 
+NSString * const BlueStandInsSwitch = @"BlueStandInsSwitch";
+NSString * const BlueStandInsUsed = @"BlueStandInsUsed";
+
 /* How long a program the Dock asked for may take to show up. */
 static const NSTimeInterval Opening = 90;
 
@@ -53,11 +57,14 @@ static const NSTimeInterval Opening = 90;
   NSMutableArray *calling;           /* connected, not yet said for what */
   NSTimer *timer;
   NSString *folder, *socketPath;
+  NSDictionary *environment;         /* the one running */
+  NSString *asked;                   /* a program to bring forward when seen */
   int listening;
   Display *dpy;
 }
 
 - (instancetype) initWithWindows: (BlueWindows *)shown
+                     environment: (NSDictionary *)running
 {
   if ((self = [super init]))
     {
@@ -67,6 +74,7 @@ static const NSTimeInterval Opening = 90;
                             stringByAppendingPathComponent: @"Blue"];
 
       windows = shown;
+      environment = [running copy];
       standIns = [[NSMutableDictionary alloc] init];
       opening = [[NSMutableArray alloc] init];
       calling = [[NSMutableArray alloc] init];
@@ -98,6 +106,21 @@ static const NSTimeInterval Opening = 90;
     {
       close(listening);
       listening = -1;
+    }
+}
+
+- (void) open: (NSString *)path
+{
+  NSData *mac = [path dataUsingEncoding: NSMacOSRomanStringEncoding
+                   allowLossyConversion: NO];
+
+  if ([mac length] > 0 && [mac length] <= 255)
+    {
+      NSMutableData *name = [mac mutableCopy];
+
+      [name appendBytes: "" length: 1];
+      blueEmu->Open([name bytes]);
+      asked = [path copy];
     }
 }
 
@@ -142,6 +165,8 @@ static const NSTimeInterval Opening = 90;
 
 - (void) front: (BlueStandInTask *)standIn
 {
+  [[NSNotificationCenter defaultCenter]
+    postNotificationName: BlueStandInsUsed object: self];
   blueEmu->FrontApp(standIn.program);
   [windows raiseProgram: standIn.name];
 }
@@ -205,6 +230,21 @@ static const NSTimeInterval Opening = 90;
   [[standIn input] closeFile];
 }
 
+- (BOOL) isName: (NSString *)name takenFrom: (NSDictionary *)asking
+{
+  NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:
+    [[[folder stringByAppendingPathComponent:
+         [name stringByAppendingPathExtension: @"app"]]
+       stringByAppendingPathComponent: @"Resources"]
+      stringByAppendingPathComponent: @"Info-gnustep.plist"]];
+  NSString *backend = [info objectForKey: BlueEnvironmentBackend];
+
+  return backend != nil
+    && !([backend isEqualToString: [asking objectForKey: BlueEnvironmentBackend]]
+         && [[info objectForKey: BlueEnvironmentSystem]
+              isEqualToString: [asking objectForKey: BlueEnvironmentSystem]]);
+}
+
 /* A bundle for the program, and where in it the tool is. */
 - (NSString *) bundleFor: (const BlueEmuApp *)app named: (NSString *)name
 {
@@ -260,6 +300,7 @@ static const NSTimeInterval Opening = 90;
       [info setObject: path forKey: @"BlueGuestPath"];
     }
   [info setObject: [[NSBundle mainBundle] bundlePath] forKey: @"BlueApplication"];
+  [info addEntriesFromDictionary: environment];
   [info writeToFile: infoPath atomically: YES];
   return tool;
 }
@@ -275,6 +316,13 @@ static const NSTimeInterval Opening = 90;
 - (BlueStandInTask *) standInFor: (const BlueEmuApp *)app
 {
   NSString *name = BlueIdentityName(app);
+
+  /* The Dock may keep one of this name for another environment. */
+  if (name != nil && [self isName: name takenFrom: environment])
+    {
+      name = [NSString stringWithFormat: @"%@ (%@)", name,
+                       BlueEnvironmentTitle(environment)];
+    }
   NSString *tool = name ? [self bundleFor: app named: name] : nil;
 
   if (tool == nil)
@@ -301,12 +349,12 @@ static const NSTimeInterval Opening = 90;
         }
     }
   NSTask *task = [[NSTask alloc] init];
-  NSMutableDictionary *environment = [[[NSProcessInfo processInfo]
+  NSMutableDictionary *variables = [[[NSProcessInfo processInfo]
                                         environment] mutableCopy];
 
-  [environment setObject: @"1" forKey: @"BLUE_STAND_IN"];
+  [variables setObject: @"1" forKey: @"BLUE_STAND_IN"];
   [task setLaunchPath: tool];
-  [task setEnvironment: environment];
+  [task setEnvironment: variables];
   [task setStandardInput: [NSPipe pipe]];
   [task setStandardOutput: [NSPipe pipe]];
   @try
@@ -324,6 +372,12 @@ static const NSTimeInterval Opening = 90;
   standIn.program = app->id;
   standIn.name = guest;
   standIn.path = path;
+  if (asked != nil && [asked caseInsensitiveCompare: path] == NSOrderedSame)
+    {
+      asked = nil;
+      [self performSelector: @selector(front:) withObject: standIn
+                 afterDelay: 1];
+    }
   standIn.task = task;
   standIn.pid = [task processIdentifier];
   standIn.input = [[task standardInput] fileHandleForWriting];
@@ -360,11 +414,13 @@ static const NSTimeInterval Opening = 90;
                            encoding: NSUTF8StringEncoding]
                          componentsSeparatedByString: @"\n"];
 
-      if ([lines count] >= 3)
+      if ([lines count] >= 5)
         {
           [calling removeObject: caller];
-          [self open: [lines objectAtIndex: 1] for: from
-                 pid: [[lines objectAtIndex: 0] intValue]];
+          [self open: [lines objectAtIndex: 1]
+                  in: @{ BlueEnvironmentBackend: [lines objectAtIndex: 2],
+                         BlueEnvironmentSystem: [lines objectAtIndex: 3] }
+                 for: from pid: [[lines objectAtIndex: 0] intValue]];
         }
       else if (n == 0 || (n < 0 && errno != EAGAIN) || [said length] > 4096)
         {
@@ -374,8 +430,20 @@ static const NSTimeInterval Opening = 90;
     }
 }
 
-- (void) open: (NSString *)path for: (int)fd pid: (pid_t)pid
+- (void) open: (NSString *)path in: (NSDictionary *)wanted
+          for: (int)fd pid: (pid_t)pid
 {
+  /* A bundle from before environments were recorded says nothing. */
+  if ([[wanted objectForKey: BlueEnvironmentBackend] length] > 0
+      && ![wanted isEqual: environment])
+    {
+      close(fd);
+      [[NSNotificationCenter defaultCenter]
+        postNotificationName: BlueStandInsSwitch object: self
+                    userInfo: @{ @"environment": wanted, @"path": path }];
+      return;
+    }
+
   NSData *mac = [path dataUsingEncoding: NSMacOSRomanStringEncoding
                    allowLossyConversion: NO];
   NSFileHandle *handle = [[NSFileHandle alloc] initWithFileDescriptor: fd
@@ -405,6 +473,8 @@ static const NSTimeInterval Opening = 90;
   NSMutableData *name = [mac mutableCopy];
 
   [name appendBytes: "" length: 1];
+  [[NSNotificationCenter defaultCenter]
+    postNotificationName: BlueStandInsUsed object: self];
   blueEmu->Open([name bytes]);
   /* Where the guest does not say what runs, there is nothing to stand for. */
   if (blueEmu->Apps == NULL)

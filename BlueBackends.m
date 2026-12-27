@@ -97,6 +97,14 @@ void BlueChooseStartupSystem(NSDictionary *system)
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   NSString *backend = [system objectForKey: @"backend"];
 
+  /* Else one this Blue was started with would go on hiding the choice. */
+  NSMutableDictionary *arguments
+    = [[defaults volatileDomainForName: NSArgumentDomain] mutableCopy];
+
+  [arguments removeObjectForKey: BlueBackendDefault];
+  [arguments removeObjectForKey: SystemKey(backend)];
+  [defaults removeVolatileDomainForName: NSArgumentDomain];
+  [defaults setVolatileDomain: arguments ?: @{} forName: NSArgumentDomain];
   [defaults setObject: backend forKey: BlueBackendDefault];
   if ([system objectForKey: @"system"] != nil)
     {

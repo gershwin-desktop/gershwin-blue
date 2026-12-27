@@ -42,8 +42,8 @@ so the principal class needs no change. What this asks of the emulator:
   Reading directly uses `process_vm_readv`, which only Linux has; elsewhere
   every read is a message.
 - Optional: `BlueEmuApps`, `BlueEmuFrontApp` and `BlueEmuQuitApp` give Blue the
-  guest's running programs, which it then shows in the Dock. So far only
-  SheepRazor has them.
+  guest's running programs, which it then shows in the Dock. SheepRazor and
+  BasiliskII have them, from `Common/BlueGuestApps.cpp`.
 
 On Quit the emulator process is muted, so that the guest is not heard beeping
 as it shuts down. This works for sound written with ALSA's `snd_pcm_writei`;

@@ -7,7 +7,7 @@
 /*
  * Which programs run in the guest, with their icons, for Blue to show in the
  * Dock and on their windows.  Twice a second, from the guest's event loop
- * (open_blue.cpp), the Process Manager is asked for the programs; for each
+ * (the emulator's hook), the Process Manager is asked for the programs; for each
  * new one its file is found, and the best icon in that file, else the one the
  * Desktop Manager has.
  */
@@ -21,18 +21,11 @@
 #include <map>
 #include <vector>
 
-#include "cpu_emulation.h"
 #include "emul_op.h"
-#include "macos_util.h"
 #include "main.h"
-#include "thunks.h"
 
 #include "BlueEmu.h"
-
-/* In open_blue.cpp. */
-extern void BlueEmuSetFront(const M68kRegisters *regs, uint32 psn);
-extern void BlueEmuSendQuit(const M68kRegisters *regs, uint32 psn, uint32 target,
-							uint32 event, uint32 reply);
+#include "BlueGuestApps.h"
 
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static std::vector<BlueEmuApp> running;
@@ -496,7 +489,7 @@ static int file_icon(const M68kRegisters *regs, BlueEmuApp &app)
 	if (read_map(fork, map, data)) {
 		// Where the bundle names none, 128 is the usual number; the Finder
 		// has other things there
-		int16 numbers[3] = { -16455, -16455, app.finder ? -16455 : 128 };
+		int16 numbers[3] = { -16455, -16455, (int16)(app.finder ? -16455 : 128) };
 		bundle_icon(fork, map, data, ReadMacInt32(scratch + INFO + 16), numbers[1]);
 		for (int i = 0; i < 3 && !got; i++) {
 			Family family;
@@ -547,10 +540,22 @@ static void quit(const M68kRegisters *regs, uint64_t app)
 	BlueEmuSendQuit(regs, scratch + PSN, scratch + TARGET, scratch + EVENT, scratch + REPLY);
 }
 
+static std::map<uint64_t, BlueEmuApp> known;
+
+void BlueEmuAppsReset(void)
+{
+	scratch = 0;
+	known.clear();
+	pthread_mutex_lock(&mutex);
+	running.clear();
+	to_front.clear();
+	to_quit.clear();
+	pthread_mutex_unlock(&mutex);
+}
+
 void BlueEmuAppsHook(const M68kRegisters *regs)
 {
 	static uint32 last = 0;				// Guest Ticks
-	static std::map<uint64_t, BlueEmuApp> known;
 
 	if (scratch == 0)
 		scratch = SheepMem::ReserveProc(SIZE);

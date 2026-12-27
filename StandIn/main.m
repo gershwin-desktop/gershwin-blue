@@ -62,6 +62,12 @@ static int Connect(void)
   return fd;
 }
 
+/* Where the program belongs: the keys of BlueEnvironment.h. */
+static NSString *Info(NSString *key)
+{
+  return [[NSBundle mainBundle] objectForInfoDictionaryKey: key] ?: @"";
+}
+
 static void StartBlue(void)
 {
   NSString *blue = [[NSBundle mainBundle]
@@ -71,7 +77,28 @@ static void StartBlue(void)
     {
       blue = @"Blue";
     }
-  [[NSWorkspace sharedWorkspace] launchApplication: blue];
+  NSString *backend = Info(@"BlueBackend"), *system = Info(@"BlueSystem");
+  NSString *program = [blue stringByAppendingPathComponent: @"Blue"];
+
+  /* One that is running, or starting, is left to answer; a new one is told
+     which environment to start. */
+  if ([backend length] == 0
+      || ![[NSFileManager defaultManager] isExecutableFileAtPath: program]
+      || [NSConnection rootProxyForConnectionWithRegisteredName: @"Blue"
+                                                           host: @""] != nil)
+    {
+      [[NSWorkspace sharedWorkspace] launchApplication: blue];
+      return;
+    }
+  NSMutableArray *arguments = [NSMutableArray arrayWithObjects:
+    @"-BlueBackend", backend, nil];
+
+  if ([system length] > 0)
+    {
+      [arguments addObject: [@"-BlueSystem-" stringByAppendingString: backend]];
+      [arguments addObject: system];
+    }
+  [NSTask launchedTaskWithLaunchPath: program arguments: arguments];
 }
 
 @interface StandIn : NSObject <NSApplicationDelegate>
@@ -109,8 +136,8 @@ static void StartBlue(void)
   [timer invalidate];
   input = output = [[NSFileHandle alloc] initWithFileDescriptor: fd
                                          closeOnDealloc: YES];
-  Tell([NSString stringWithFormat: @"%d\n%@", getpid(),
-         [[NSBundle mainBundle] objectForInfoDictionaryKey: @"BlueGuestPath"]]);
+  Tell([NSString stringWithFormat: @"%d\n%@\n%@\n%@", getpid(),
+         Info(@"BlueGuestPath"), Info(@"BlueBackend"), Info(@"BlueSystem")]);
   [self listen];
 }
 
