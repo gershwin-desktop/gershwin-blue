@@ -132,6 +132,7 @@ enum { Absent = 0, Present = 1 };
 struct BlueDisk
 {
   bool chunks, pieces, writable;
+  bool file;          /* a disk image on this computer, used in place */
   std::string url, cache;
   long long size, chunkSize, sector, offset, length;
   std::vector<std::string> hashes;
@@ -323,6 +324,12 @@ static size_t Raw(BlueDisk *d, uint8_t *to, const uint8_t *from,
       return 0;
     }
   length = (size_t)std::min((long long)length, d->size - offset);
+  if (d->file)
+    {
+      ssize_t n = from != NULL ? pwrite(d->data, from, length, offset)
+                               : pread(d->data, to, length, offset);
+      return n > 0 ? (size_t)n : 0;
+    }
   while (done < length)
     {
       long long at = offset + done;
@@ -360,6 +367,40 @@ static size_t Raw(BlueDisk *d, uint8_t *to, const uint8_t *from,
   return done;
 }
 
+/* A disk image on this computer: no server and no cache.  "url" is its path.
+   It is only ever written when the description says so. */
+static BlueDisk *OpenFile(std::map<std::string, std::string> &keys)
+{
+  BlueDisk *d = new BlueDisk;
+  struct stat st;
+
+  d->chunks = d->pieces = false;
+  d->file = true;
+  d->writable = keys["writable"] == "1";
+  d->sector = atoll(keys["sector"].c_str());
+  d->offset = atoll(keys["offset"].c_str());
+  d->chunkSize = 0;
+  d->curl = NULL;
+  d->map = -1;
+  d->data = open(keys["url"].c_str(), d->writable ? O_RDWR : O_RDONLY);
+  if (d->data < 0 || fstat(d->data, &st) != 0 || !S_ISREG(st.st_mode))
+    {
+      BlueDiskClose(d);
+      return NULL;
+    }
+  d->size = st.st_size;
+
+  long long data = d->sector == 2352 ? d->size / 2352 * 2048 : d->size;
+  d->length = keys.count("length") ? atoll(keys["length"].c_str())
+                                   : data - d->offset;
+  if (d->offset < 0 || d->length <= 0 || d->offset + d->length > data)
+    {
+      BlueDiskClose(d);
+      return NULL;
+    }
+  return d;
+}
+
 BlueDisk *BlueDiskOpen(const char *description)
 {
   std::map<std::string, std::string> keys;
@@ -382,6 +423,11 @@ BlueDisk *BlueDiskOpen(const char *description)
     }
   fclose(f);
 
+  if (keys["kind"] == "file")
+    {
+      return OpenFile(keys);
+    }
+
   static bool ready = false;
   if (!ready)
     {
@@ -390,6 +436,7 @@ BlueDisk *BlueDiskOpen(const char *description)
     }
 
   BlueDisk *d = new BlueDisk;
+  d->file = false;
   d->chunks = keys["kind"] == "chunks";
   d->pieces = keys["kind"] == "pieces";
   d->writable = keys["writable"] == "1";

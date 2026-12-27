@@ -9,6 +9,7 @@
 #import "BlueDownload.h"
 #import "BlueClipboard.h"
 #import "BlueBackends.h"
+#import "BlueDiskImages.h"
 #import "BlueFiles.h"
 #import "BlueGuest.h"
 #import "BlueIdle.h"
@@ -472,6 +473,7 @@ static BOOL ShiftHeld(void)
     {
       media.infiniteHD = [backend infiniteHD];
     }
+  BlueDiskImagesUse([self hasDrives] ? media : nil);
   if ([self hasDrives]
       && [[NSUserDefaults standardUserDefaults] boolForKey: BlueInfiniteHDDefault])
     {

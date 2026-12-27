@@ -396,8 +396,8 @@ static NSString *CacheName(NSDictionary *item)
   BlueDiskClose(disk);
 }
 
-/* Writing a drive's file is what inserts a disk. */
-- (NSString *) fill: (NSDictionary *)keys
+/* Writes "keys" to an empty drive, which is what inserts a disk. */
+- (NSString *) insertKeys: (NSDictionary *)keys description: (NSString *)description
 {
   NSMutableString *text = [NSMutableString string];
   NSString *empty = nil;
@@ -418,12 +418,11 @@ static NSString *CacheName(NSDictionary *item)
     {
       return @"Every drive has a disk in it. Eject one first.";
     }
-  /* Kept beside the cache, so that the rest can be downloaded later. */
-  NSString *description = [[keys objectForKey: @"cache"]
-    stringByAppendingPathExtension: @"disk"];
-
-  [text writeToFile: description atomically: YES
-           encoding: NSUTF8StringEncoding error: NULL];
+  if (description != nil)
+    {
+      [text writeToFile: description atomically: YES
+               encoding: NSUTF8StringEncoding error: NULL];
+    }
   if ([[keys objectForKey: @"kind"] isEqualToString: @"chunks"])
     {
       [self reuse: description];
@@ -434,6 +433,46 @@ static NSString *CacheName(NSDictionary *item)
       return @"Blue could not write the drive's file.";
     }
   return nil;
+}
+
+- (NSString *) fill: (NSDictionary *)keys
+{
+  /* Kept beside the cache, so that the rest can be downloaded later. */
+  return [self insertKeys: keys
+              description: [[keys objectForKey: @"cache"]
+                             stringByAppendingPathExtension: @"disk"]];
+}
+
+- (NSString *) insertImage: (NSDictionary *)keys
+{
+  /* The drive's file is one line per key. */
+  if ([[keys objectForKey: @"url"] rangeOfString: @"\n"].location != NSNotFound)
+    {
+      return @"Its name has a line break in it.";
+    }
+  return [self insertKeys: keys description: nil];
+}
+
+- (NSString *) driveHoldingImage: (NSString *)path
+{
+  NSString *line = [NSString stringWithFormat: @"url %@\n", path];
+
+  for (NSString *drive in [self drives])
+    {
+      NSString *in = [NSString stringWithContentsOfFile: drive
+        encoding: NSUTF8StringEncoding error: NULL];
+
+      if (in != nil && [in rangeOfString: line].location != NSNotFound)
+        {
+          return drive;
+        }
+    }
+  return nil;
+}
+
+- (BOOL) readsMFS
+{
+  return mfs;
 }
 
 - (NSString *) insert: (NSDictionary *)item

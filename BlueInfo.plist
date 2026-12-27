@@ -11,6 +11,13 @@
       NSRole = Viewer;
       NSIcon = "BlueEncoded.png";
       NSUnixExtensions = (hqx, bin);
+    },
+    {
+      NSHumanReadableName = "Classic Disk Image";
+      NSRole = Viewer;
+      NSIcon = "BlueDiskImage.png";
+      NSUnixExtensions = (dsk, img, image, iso, toast, cdr, hfv, dc42,
+                          diskcopy, ima);
     }
   );
 }

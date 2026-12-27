@@ -9,8 +9,10 @@
  * It is described by a text file of "key value" lines:
  *
  *   kind      chunks (files named by their hashes), ranges (one file) or
- *             pieces (one file, served as url/start-end.chunk)
- *   url       the folder of the chunks, or the file
+ *             pieces (one file, served as url/start-end.chunk), or file (a
+ *             disk image on this computer, then used in place: no size,
+ *             chunksize or cache)
+ *   url       the folder of the chunks, or the file or its path
  *   size      bytes
  *   chunksize bytes per piece
  *   manifest  for chunks: a file with one hash per line, "-" for all zeros

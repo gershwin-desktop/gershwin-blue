@@ -13,6 +13,7 @@
 
 #import "BlueFiles.h"
 #import "BlueBackends.h"
+#import "BlueDiskImages.h"
 #import "BlueText.h"
 #include "Common/BlueMacName.h"
 #include "Common/BlueReach.h"
@@ -474,9 +475,23 @@ BOOL BlueFilesOpen(NSString *hostPath)
     {
       return NO;
     }
+  NSString *kind = [[path pathExtension] lowercaseString];
+
+  /* A disk image goes into a drive.  A ".bin" is one when it is not
+     MacBinary but a raw CD. */
   if (!IsFolder(path)
-      && [[[path pathExtension] lowercaseString] isEqualToString: @"bin"]
-      && !IsMacBinary(path))
+      && ([@[ @"dsk", @"img", @"image", @"iso", @"toast", @"cdr", @"hfv",
+              @"dc42", @"diskcopy", @"ima" ] containsObject: kind]
+          || ([kind isEqualToString: @"bin"] && !IsMacBinary(path))))
+    {
+      int disk = BlueDiskImagesOpen(path);
+
+      if (disk != 0)
+        {
+          return disk > 0;
+        }
+    }
+  if (!IsFolder(path) && [kind isEqualToString: @"bin"] && !IsMacBinary(path))
     {
       NSLog(@"Blue: %@ is not a MacBinary file", path);
       return NO;

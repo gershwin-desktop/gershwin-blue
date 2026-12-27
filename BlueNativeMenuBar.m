@@ -6,6 +6,7 @@
 
 #import "BlueNativeMenuBar.h"
 #import "BlueGuestMenus.h"
+#import "BlueDiskImages.h"
 #import "BlueLibrary.h"
 #import "BlueWindows.h"
 
@@ -104,6 +105,7 @@ static void Vanish(NSWindow *w)
                forItem: [blue addItemWithTitle: @"Open Disk" action: NULL
                                  keyEquivalent: @""]];
     }
+  BlueDiskImagesMenu(blue);
   item = (NSMenuItem *)[blue addItemWithTitle: @"Show Blue Menu Bar"
                                        action: @selector(useBlueMenuBar:)
                                 keyEquivalent: @""];

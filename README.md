@@ -97,6 +97,11 @@ off.
 - The text clipboard is shared, sound plays through ALSA, and the environment
   has network access.
 
+Opening a disk image in the file manager, or dropping it on an environment
+window (`.dsk`, `.img`, `.image`, `.iso`, `.toast`, `.cdr`, `.hfv`, `.dc42`,
+raw CD `.bin`), puts it into a drive, locked so that it is never changed, and
+opens its window. **Eject** in the Blue menu takes it out again.
+
 **Library...** in Preferences (**Disks and CDs...** in Gershwin's menu) puts
 disks from a third-party web archive into the environment while it runs:
 

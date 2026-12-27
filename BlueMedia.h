@@ -31,6 +31,12 @@ extern NSString * const BlueInfiniteHDDefault;
 /* Has the next -catalog: ask the site again. */
 - (void) reloadCatalog;
 - (void) catalog: (void (^)(NSArray *items, NSString *error))done;
+/* Puts a disk image on this computer, described by keys for BlueDisk.h
+   ("kind file"), into an empty drive; nil, or why it could not. */
+- (NSString *) insertImage: (NSDictionary *)keys;
+/* The drive's file that image is in, nil when it is in none. */
+- (NSString *) driveHoldingImage: (NSString *)path;
+- (BOOL) readsMFS;
 /* Puts one of those into an empty drive; nil, or why it could not. */
 - (NSString *) insert: (NSDictionary *)item;
 /* The drive's file that one of those, or with nil the software library disk,
