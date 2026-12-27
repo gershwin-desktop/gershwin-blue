@@ -374,6 +374,12 @@ static const NSTimeInterval Opening = 90;
       [info setObject: path forKey: @"BlueGuestPath"];
     }
   [info setObject: [[NSBundle mainBundle] bundlePath] forKey: @"BlueApplication"];
+  /* Which documents a program reads is the guest's to say, so a dock that
+     asks the bundle first must let any file through. */
+  [info setObject: [NSArray arrayWithObject:
+      [NSDictionary dictionaryWithObject: [NSArray arrayWithObject: @"*"]
+                                  forKey: @"NSUnixExtensions"]]
+           forKey: @"NSTypes"];
   [info addEntriesFromDictionary: environment];
   [info writeToFile: infoPath atomically: YES];
   return tool;

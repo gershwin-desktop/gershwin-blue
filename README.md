@@ -87,8 +87,7 @@ that it can ask about unsaved work (SheepRazor and BasiliskII).
   Dialogs, palettes and very narrow windows keep their own look.
 - With SheepRazor and BasiliskII, each program running in the environment has its
   icon in the Dock. Clicking it brings the program forward, and **Quit** on it asks the
-  program to quit, and a file dropped on it opens with that program (the Dock
-  does not pass it on yet). Its windows show the same icon in Alt-Tab. Keep it in the
+  program to quit, and a file dropped on it opens with that program. Its windows show the same icon in Alt-Tab. Keep it in the
   Dock and clicking it later opens the program, starting Blue first if need
   be, with the backend and system it was kept from, beside any other backend.
   If another system of the same backend is
@@ -249,8 +248,6 @@ which only an administrator can grant.
 
 ## Known problems
 
-- A file dropped on a program's Dock icon does not reach it until Workspace
-  opens it with the icon's path, not its name alone.
 - With the MiniVMac backend, typing much faster than a person does can lose
   keys, and Restart and Shut Down are told apart only a few seconds later.
 - With the BasiliskII backend, its System 7.5 does not use the network until
