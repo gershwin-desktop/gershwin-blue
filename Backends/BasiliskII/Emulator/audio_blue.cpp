@@ -43,6 +43,11 @@ static const snd_pcm_uframes_t BufferFrames = 6 * BlockFrames;
    between every two, which is heard as choppy sound. */
 static const snd_pcm_uframes_t StartFrames = 4 * BlockFrames;
 
+/* Silence written after the last sound before the device is stopped: more
+   than the device holds.  A stopped JACK client goes on playing its last
+   period, heard as a buzz if any sound is left in it. */
+static int tailFrames = 0;
+
 static snd_pcm_t *pcm = NULL;
 static pthread_t thread;
 static bool threadRunning = false;
@@ -105,6 +110,7 @@ static bool open_device(bool complain)
 				err = snd_pcm_sw_params(pcm, sw);
 		}
 		if (err >= 0) {
+			tailFrames = buffer + 2 * BlockFrames;
 			fprintf(stderr, "Audio: period %lu, buffer %lu frames\n",
 			        (unsigned long)period, (unsigned long)buffer);
 			return true;
@@ -217,7 +223,7 @@ static void *stream(void *)
 				played = now_usec();
 			}
 			frames = fetch();
-			tail = BufferFrames;
+			tail = tailFrames;
 		} else if (tail <= 0) {
 			if (running && pcm != NULL)
 				snd_pcm_drop(pcm);
