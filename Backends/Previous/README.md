@@ -9,8 +9,8 @@ Building it also needs `libsdl3-dev`, `libpng-dev`, `zlib1g-dev` and `cmake`.
 
 ## What differs from the other backends
 
-The guest is one screen of 1120x832 in one window, with its own menus. There
-are no separate windows, no menus in Gershwin's menu bar, no shared clipboard,
+The guest is one screen of 1120x832 in one window, with its own menus, unless
+separate windows are set up (below). There are no menus in Gershwin's menu bar,
 no opening of files or dropping them on the guest, and no disk and CD library.
 
 - Disk images of your own go into
@@ -32,6 +32,31 @@ no opening of files or dropping them on the guest, and no disk and CD library.
 - There is one mouse button.
 - Blue asks before it downloads a ROM and a disk for the chosen system. The
   disks are 1 to 2 GB once unpacked, and what the guest writes stays in them.
+
+## Separate windows
+
+Each window, menu and Dock tile of the guest can be a window of its own on
+your desktop. The guest has to tell where they are, so this is set up once
+for each system, inside the guest. Open `Terminal` there and run:
+
+    su root -c "sh /Net/nfs/home/YOU/Library/ApplicationSupport/Blue/Previous/setup-windows.sh"
+
+with `YOU` your user name, then restart the environment. The same command with
+` remove` after the script's name, inside the quotes, undoes it. Tried with
+NeXTSTEP 3.3 only.
+
+It is not as smooth as the single screen:
+
+- Where the windows are is learned once a second, so a window or submenu that
+  opens or moves shows up that much later.
+- What one window covers of another shows as it was last seen.
+- The windows have no titles for Gershwin's window overview, and the guest's
+  programs have no menus or Dock icons of their own in Gershwin.
+- They stay within an area of 1120x832 at the top left of your screen.
+
+Booting, the login panel and shutting down show as the whole screen, and so
+does everything if the helper in the guest stops. It needs the shared folder
+to contain `~/Library`.
 
 ## Updating Previous
 

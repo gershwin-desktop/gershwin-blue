@@ -295,6 +295,11 @@ static BOOL ShiftHeld(void)
       [self ownMenu];
       [self showScreen];
     }
+  else if ([backend respondsToSelector: @selector(ownMenusOnly)]
+           && [backend ownMenusOnly])
+    {
+      [self ownMenu];
+    }
   else
     {
       [self showMenuBar: [stored isEqualToString: BlueMenuBarMacOS]

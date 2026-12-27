@@ -50,6 +50,9 @@
    and menus Blue cannot read.  -booted then only has to say when the screen
    is worth showing. */
 - (BOOL) showsWholeScreen;
+/* It gives its guest's windows but not their menus, so Blue keeps to a menu
+   of its own. */
+- (BOOL) ownMenusOnly;
 /* It adds the "drives" it is given, so disks can be put into them.  Without
    this the library is not offered. */
 - (BOOL) hasDrives;

@@ -6,6 +6,7 @@
 
 /* The backend for NeXT computers, around the Previous emulator. */
 
+#import <AppKit/AppKit.h>
 #import "BlueBackend.h"
 #import "BlueQuiet.h"
 
@@ -37,6 +38,8 @@ typedef struct
   const BlueEmuAPI *emu;
   NSString *system;
   BlueQuiet screenQuiet;
+  BOOL separate;    /* each window of the guest's is one of the host's */
+  int top;          /* and they sit this far down */
 }
 
 - (instancetype) init
@@ -61,7 +64,96 @@ typedef struct
 
 - (BOOL) showsWholeScreen
 {
+  return !separate;
+}
+
+/* The window server tells where windows are, not what is in the menus. */
+- (BOOL) ownMenusOnly
+{
   return YES;
+}
+
+/* "name" in "folder", for the guest or the emulator to read. */
+static void Write(NSString *folder, NSString *name, NSString *text)
+{
+  [text writeToFile: [folder stringByAppendingPathComponent: name]
+         atomically: YES encoding: NSUTF8StringEncoding error: NULL];
+}
+
+/*
+ * Separate windows need a helper in the guest, which only the guest can
+ * install: "setup-windows.sh" does, when run there once as root, and leaves
+ * "separate-<system>" behind.  The helper writes the window server's list
+ * into "folder" over NFS.
+ */
+- (void) prepareWindowsInFolder: (NSString *)folder shared: (NSString *)shared
+{
+  NSString *root = [shared hasSuffix: @"/"] ? shared
+                     : [shared stringByAppendingString: @"/"];
+  NSString *marker = [@"separate-" stringByAppendingString: system];
+
+  separate = NO;
+  top = 0;
+  [[NSFileManager defaultManager] removeItemAtPath:
+    [folder stringByAppendingPathComponent: @"windows.txt"] error: NULL];
+  /* The guest has to be able to see the folder. */
+  if (![folder hasPrefix: root])
+    {
+      return;
+    }
+  NSString *there = [@"/Net/nfs/" stringByAppendingString:
+                      [folder substringFromIndex: [root length]]];
+
+  Write(folder, @"setup-windows.sh", [NSString stringWithFormat:
+    @"#!/bin/sh\n"
+    @"# Sets up separate windows in this system; \"remove\" undoes it.\n"
+    @"d=\"%@\"\n"
+    @"if test \"$1\" = remove\nthen\n"
+    @"  dremove loginwindow LoginHook\n"
+    @"  rm -f /etc/blue-hook /etc/blue-windows /etc/blue-windows.ps \"$d/%@\"\n"
+    @"  echo Removed. Restart the environment.\n  exit 0\nfi\n"
+    @"cp \"$d/guest-hook.sh\" /etc/blue-hook || exit 1\n"
+    @"cp \"$d/guest-windows.sh\" /etc/blue-windows || exit 1\n"
+    @"cp \"$d/guest-windows.ps\" /etc/blue-windows.ps || exit 1\n"
+    @"chmod 755 /etc/blue-hook /etc/blue-windows\n"
+    @"dwrite loginwindow LoginHook /etc/blue-hook\n"
+    @"echo > \"$d/%@\"\n"
+    @"echo Done. Restart the environment.\n", there, marker, marker]);
+  Write(folder, @"guest-hook.sh",
+    @"#!/bin/sh\n"
+    @"# Run by loginwindow at each login.\n"
+    @"test -f /tmp/blue-windows.pid && kill `cat /tmp/blue-windows.pid`\n"
+    @"/bin/sh /etc/blue-windows > /dev/null 2>&1 &\n"
+    @"echo $! > /tmp/blue-windows.pid\n"
+    @"exit 0\n");
+  Write(folder, @"guest-windows.sh", [NSString stringWithFormat:
+    /* A new pft each time, as one that stays holds its output back for tens
+       of seconds; and only once a second, as the guest is otherwise too busy
+       to follow the pointer. */
+    @"#!/bin/sh\n"
+    @"while true\ndo\n"
+    @"  cd \"%@\" && /usr/bin/pft < /etc/blue-windows.ps > windows.new\n"
+    @"  mv -f windows.new windows.txt\n"
+    @"  sleep 1\n"
+    @"done\n", there]);
+  Write(folder, @"guest-windows.ps",
+    @"save\n(BEGIN) ==\n/n 0 countscreenlist def\n"
+    @"n array 0 screenlist {\n"
+    @"  /w exch def\n  (W) print w ==\n"
+    @"  w currentwindowbounds 4 array astore ==\n"
+    @"  w currentwindowlevel ==\n  w currentowner ==\n"
+    @"} forall\n(M) ==\n0 currentmouse 2 array astore ==\n"
+    @"(DONE) ==\nflush\nrestore\nquit\n");
+
+  separate = [[NSFileManager defaultManager] fileExistsAtPath:
+               [folder stringByAppendingPathComponent: marker]];
+  if (separate)
+    {
+      /* Below the menu bar, where the guest's own menus stay in reach. */
+      top = (int)ceil([NSMenuView menuBarHeight]
+                        / [[NSScreen mainScreen] userSpaceScaleFactor]);
+    }
+  Write(folder, @"windows.top", [NSString stringWithFormat: @"%d\n", top]);
 }
 
 - (NSArray *) systems
@@ -265,6 +357,7 @@ typedef struct
     {
       return @"Blue could not write the emulator's settings.";
     }
+  [self prepareWindowsInFolder: folder shared: shared];
   if (!emu->Start([folder fileSystemRepresentation]))
     {
       return @"The emulator could not be started.";
@@ -336,7 +429,7 @@ typedef struct
   if ([system isEqualToString: @"NeXTSTEP 1.0a"])
     {
       /* There Return cancels, so "Power Off" has to be clicked. */
-      emu->MouseMove(611, 348);
+      emu->MouseMove(611, 348 + top);
       emu->MouseButton(1);
       [NSThread sleepForTimeInterval: 0.2];
       emu->MouseButton(0);

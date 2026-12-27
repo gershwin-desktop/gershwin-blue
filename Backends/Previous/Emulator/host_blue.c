@@ -11,6 +11,8 @@
  */
 
 #include <pthread.h>
+#include <sys/stat.h>
+#include <time.h>
 
 #include <SDL3/SDL.h>
 
@@ -75,6 +77,329 @@ static void Put(int type, int a, int b)
   pthread_mutex_unlock(&inputLock);
 }
 
+/* ---- Separate windows ------------------------------------------------ */
+
+/*
+ * A helper in the guest (windows.sh) keeps writing the window server's list
+ * into "windows.txt", one block after another, front window first:
+ *
+ *   (BEGIN) then for each window: W<number>, [x y w h], level, owner;
+ *   then (M) and where the pointer is, [x y]; (DONE)
+ *
+ * with y counted from the bottom.  The window server has no titles.
+ */
+#define MAX_WINDOWS 64
+#define LIST_SECONDS 5
+/* The window that shows the whole screen while there is no list. */
+#define WHOLE 0xffffffffu
+
+typedef struct
+{
+  uint32_t number, owner, version;
+  int x, y, w, h, level;
+  uint32_t *pixels;
+} Window;
+
+static Window windows[MAX_WINDOWS];
+static int windowCount;
+static char listPath[FILENAME_MAX];
+/* How far below the host's top the guest's screen is put, clear of the menu
+   bar; only once windows are asked for. */
+static int top, windowsTop;
+
+/* Where the guest says its pointer is, and when it said so.  It loses some
+   of the movements when it is busy, as it is with the helper running. */
+static pthread_mutex_t reportLock = PTHREAD_MUTEX_INITIALIZER;
+static int reportX, reportY;
+static double reportAt;
+
+static double Seconds(const struct timespec *t)
+{
+  return t->tv_sec + t->tv_nsec / 1e9;
+}
+
+static double Now(void)
+{
+  struct timespec t;
+
+  clock_gettime(CLOCK_REALTIME, &t);
+  return Seconds(&t);
+}
+
+/* The last complete block of the file, or none. */
+static int ReadList(Window *out)
+{
+  static char text[16384];
+  struct stat st;
+  FILE *f;
+
+  if (stat(listPath, &st) != 0 || time(NULL) - st.st_mtime > LIST_SECONDS
+      || (f = fopen(listPath, "rb")) == NULL)
+    {
+      return 0;
+    }
+  if (st.st_size > (off_t)sizeof(text) - 1)
+    {
+      fseek(f, st.st_size - (sizeof(text) - 1), SEEK_SET);
+    }
+  size_t length = fread(text, 1, sizeof(text) - 1, f);
+  fclose(f);
+  text[length] = 0;
+
+  char *begin = NULL, *end = NULL, *from = text, *b, *e;
+
+  while ((b = strstr(from, "(BEGIN)")) != NULL
+         && (e = strstr(b, "(DONE)")) != NULL)
+    {
+      begin = b;
+      end = e;
+      from = e;
+    }
+  if (begin == NULL)
+    {
+      return 0;
+    }
+  *end = 0;
+
+  int n = 0;
+  char *mouse = strstr(begin, "(M)\n");
+  float mx, my;
+
+  if (mouse != NULL && sscanf(mouse + 4, "[%f %f]", &mx, &my) == 2)
+    {
+      pthread_mutex_lock(&reportLock);
+      reportX = mx;
+      reportY = HEIGHT - (int)my;
+      reportAt = Seconds(&st.st_mtim);
+      pthread_mutex_unlock(&reportLock);
+    }
+
+  for (char *p = strstr(begin, "\nW"); p != NULL && n < MAX_WINDOWS;
+       p = strstr(p + 2, "\nW"))
+    {
+      unsigned number, owner;
+      float x, y, w, h;
+      int level;
+
+      if (sscanf(p + 2, "%u [%f %f %f %f] %d %u",
+                 &number, &x, &y, &w, &h, &level, &owner) == 7
+          /* Below zero is the desktop itself. */
+          && level >= 0 && w >= 1 && h >= 1 && w <= WIDTH && h <= HEIGHT)
+        {
+          out[n++] = (Window){ .number = number, .owner = owner,
+            .x = x, .y = HEIGHT - (int)(y + h), .w = w, .h = h,
+            .level = level };
+        }
+    }
+  return n;
+}
+
+/* Takes over the pictures of windows that are still there. */
+static void UpdateList(void)
+{
+  Window now[MAX_WINDOWS];
+  int n = ReadList(now);
+
+  /* While the guest boots, asks for a login or shuts down, and when the
+     helper has stopped, the screen is shown as it is. */
+  static time_t listed;
+
+  /* The helper starts its file afresh now and then. */
+  if (n > 0)
+    {
+      listed = time(NULL);
+    }
+  else if (listed != 0 && time(NULL) - listed <= LIST_SECONDS)
+    {
+      return;
+    }
+  if (n == 0)
+    {
+      now[n++] = (Window){ .number = WHOLE, .w = WIDTH, .h = HEIGHT };
+    }
+
+  for (int i = 0; i < n; i++)
+    {
+      for (int k = 0; k < windowCount; k++)
+        {
+          if (windows[k].number == now[i].number && windows[k].pixels != NULL
+              && windows[k].w == now[i].w && windows[k].h == now[i].h)
+            {
+              now[i].pixels = windows[k].pixels;
+              now[i].version = windows[k].version;
+              windows[k].pixels = NULL;
+              break;
+            }
+        }
+    }
+  for (int k = 0; k < windowCount; k++)
+    {
+      free(windows[k].pixels);
+    }
+  memcpy(windows, now, n * sizeof(Window));
+  windowCount = n;
+}
+
+/* Takes from the screen what of window "i" no window in front covers; where
+   one does, the picture stays as it was last seen. */
+static void Picture(int i)
+{
+  Window *w = &windows[i];
+  int changed = 0;
+
+  if (w->pixels == NULL)
+    {
+      w->pixels = malloc((size_t)w->w * w->h * 4);
+      if (w->pixels == NULL)
+        {
+          return;
+        }
+      for (int k = 0; k < w->w * w->h; k++)
+        {
+          w->pixels[k] = 0xffaaaaaau;
+        }
+      changed = 1;
+    }
+  for (int row = 0; row < w->h; row++)
+    {
+      int y = w->y + row;
+
+      if (y < 0 || y >= HEIGHT)
+        {
+          continue;
+        }
+      for (int column = 0; column < w->w; )
+        {
+          int x = w->x + column, covered = 0;
+          int run = w->w - column;
+
+          if (x < 0)
+            {
+              column += -x;
+              continue;
+            }
+          if (x >= WIDTH)
+            {
+              break;
+            }
+          if (x + run > WIDTH)
+            {
+              run = WIDTH - x;
+            }
+          for (int k = 0; k < i; k++)
+            {
+              const Window *o = &windows[k];
+
+              if (y >= o->y && y < o->y + o->h)
+                {
+                  if (x >= o->x && x < o->x + o->w)
+                    {
+                      covered = o->x + o->w - x;
+                      break;
+                    }
+                  if (o->x > x && o->x - x < run)
+                    {
+                      run = o->x - x;
+                    }
+                }
+            }
+          if (covered)
+            {
+              column += covered;
+              continue;
+            }
+          uint32_t *to = w->pixels + row * w->w + column;
+          const uint32_t *from = frame + y * WIDTH + x;
+
+          if (memcmp(to, from, run * 4) != 0)
+            {
+              memcpy(to, from, run * 4);
+              changed = 1;
+            }
+          column += run;
+        }
+    }
+  w->version += changed;
+}
+
+/* Called with the frame locked. */
+int BlueEmuWindows(BlueEmuWindow *out, int max)
+{
+  if (serial == 0)
+    {
+      return 0;
+    }
+  UpdateList();
+  windowsTop = top;
+
+  int hilited = 0, n = 0;
+
+  for (int i = 0; i < windowCount && n < max; i++, n++)
+    {
+      const Window *w = &windows[i];
+      int title = w->level > 0 ? 20 : 22;
+
+      memset(&out[n], 0, sizeof(out[n]));
+      out[n].address = w->number;
+      out[n].layer = w->owner;
+      out[n].x = w->x;
+      out[n].y = w->y + windowsTop;
+      out[n].w = w->w;
+      out[n].h = w->h;
+      /* Icons and Dock tiles have no title bar to be moved by. */
+      out[n].contentTop = out[n].y
+        + (w->number != WHOLE && (w->w > 64 || w->h > 64) ? title : 0);
+      strcpy(out[n].title, w->number == WHOLE ? "Blue Environment" : "Window");
+      out[n].floating = w->level > 0;
+      if (w->level == 0 && !hilited)
+        {
+          out[n].hilited = hilited = 1;
+        }
+    }
+  return n;
+}
+
+const uint32_t *BlueEmuWindowPixels(uint32_t address, int *width, int *height,
+                                    uint32_t *version)
+{
+  for (int i = 0; i < windowCount; i++)
+    {
+      if (windows[i].number == address)
+        {
+          Picture(i);
+          *width = windows[i].w;
+          *height = windows[i].h;
+          *version = windows[i].version;
+          return windows[i].pixels;
+        }
+    }
+  return NULL;
+}
+
+/* A click in a window goes to the guest, which brings it forward itself. */
+void BlueEmuSelectWindow(uint32_t address, uint32_t layer)
+{
+  (void)address; (void)layer;
+}
+
+/* "windows.top", from the backend, says how much room the menu bar needs. */
+static void ListIn(const char *vmdir)
+{
+  char path[FILENAME_MAX];
+  FILE *f;
+
+  snprintf(listPath, sizeof(listPath), "%s/windows.txt", vmdir);
+  snprintf(path, sizeof(path), "%s/windows.top", vmdir);
+  if ((f = fopen(path, "r")) != NULL)
+    {
+      if (fscanf(f, "%d", &top) != 1)
+        {
+          top = 0;
+        }
+      fclose(f);
+    }
+}
+
 /* ---- The mouse ------------------------------------------------------- */
 
 /* The guest takes only movements, so where its pointer is has to be counted.
@@ -90,6 +415,11 @@ static int Clamp(int v, int low, int high)
 {
   return v < low ? low : v > high ? high : v;
 }
+
+/* When the pointer was last moved, and whether the guest has since said that
+   it arrived. */
+static double steppedAt;
+static int arrived;
 
 /* One movement toward the target; false when the pointer is there. */
 static bool Step(void)
@@ -108,6 +438,8 @@ static bool Step(void)
   Keymap_MouseMove(&m);
   atX += dx;
   atY += dy;
+  steppedAt = Now();
+  arrived = 0;
   return true;
 }
 
@@ -194,6 +526,37 @@ void GuiEvent_InitEventQueue(void)
 {
 }
 
+/* Takes the guest's word for where the pointer is, once it was said after
+   the last movement.  True when there is, or may be, still some way to go. */
+static bool Check(void)
+{
+  pthread_mutex_lock(&reportLock);
+  int x = reportX, y = reportY;
+  double at = reportAt;
+  pthread_mutex_unlock(&reportLock);
+  double now = Now();
+
+  /* No helper, or it has been too long to wait any more. */
+  if (arrived || now - at > 3 || now - steppedAt > 3)
+    {
+      return false;
+    }
+  if (at < steppedAt + 0.25)
+    {
+      return true;
+    }
+  if (abs(x - Clamp(toX, 0, WIDTH - 1)) <= 1
+      && abs(y - Clamp(toY, 0, HEIGHT - 1)) <= 1)
+    {
+      arrived = 1;
+      return false;
+    }
+  atX = Clamp(x, 0, WIDTH - 1);
+  atY = Clamp(y, 0, HEIGHT - 1);
+  Step();
+  return true;
+}
+
 /* On the 68k thread, 200 times a second.  A click or key waits until the
    pointer has arrived. */
 void GuiEvent_EventQueueHandler(void)
@@ -204,6 +567,8 @@ void GuiEvent_EventQueueHandler(void)
     {
       return;
     }
+  bool unsure = placed && Check();
+
   pthread_mutex_lock(&inputLock);
   bool have = queueRead != queueWrite;
   if (have)
@@ -217,6 +582,11 @@ void GuiEvent_EventQueueHandler(void)
           atY = HEIGHT + 100;
           toX = toY = 0;
           placed = 1;
+          have = false;
+        }
+      else if (in.type == ButtonEvent && in.a && unsure)
+        {
+          /* A click waits for the pointer to be where it is meant. */
           have = false;
         }
       else
@@ -475,6 +845,7 @@ int BlueEmuStart(const char *vmdir)
       return 0;
     }
   snprintf(configPath, sizeof(configPath), "%s/previous.cfg", vmdir);
+  ListIn(vmdir);
   running = 1;
   if (pthread_create(&thread, NULL, Emulate, NULL) != 0)
     {
@@ -504,21 +875,13 @@ const uint32_t *BlueEmuScreen(int *width, int *height)
 
 void BlueEmuMouseMove(int x, int y)
 {
-  Put(MoveEvent, Clamp(x, 0, WIDTH - 1), Clamp(y, 0, HEIGHT - 1));
+  Put(MoveEvent, Clamp(x, 0, WIDTH - 1), Clamp(y - windowsTop, 0, HEIGHT - 1));
 }
 
 void BlueEmuMouseButton(int down) { Put(ButtonEvent, down, 0); }
 void BlueEmuKey(int code, int down) { Put(KeyEvent, code, down); }
 void BlueEmuSetPaused(int paused) { wantPaused = paused; }
 
-/* Blue cannot look into this guest. */
-int BlueEmuWindows(BlueEmuWindow *out, int max) { (void)out; (void)max; return 0; }
-const uint32_t *BlueEmuWindowPixels(uint32_t address, int *w, int *h, uint32_t *version)
-{
-  (void)address; (void)w; (void)h; (void)version;
-  return NULL;
-}
-void BlueEmuSelectWindow(uint32_t address, uint32_t layer) { (void)address; (void)layer; }
 void BlueEmuOpen(const char *path) { (void)path; }
 uint32_t BlueEmuClipboardSerial(void) { return 0; }
 uint32_t BlueEmuClipboard(char *out, uint32_t max) { (void)out; (void)max; return 0; }
