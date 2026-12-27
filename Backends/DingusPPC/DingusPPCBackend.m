@@ -273,6 +273,20 @@ static const struct { int width, height; const char *name; } Monitors[] = {
 /* Mac OS has got as far as the Finder, which hears the power key. */
 - (BOOL) listening
 {
+  /* The list of programs, when there is one, says whether the Finder runs,
+     also while another program is in front. */
+  NSMutableData *list = [NSMutableData dataWithLength:
+    BlueEmuAppMax * sizeof(BlueEmuApp)];
+  BlueEmuApp *apps = [list mutableBytes];
+  int n = emu->Apps != NULL ? emu->Apps(apps, BlueEmuAppMax) : 0;
+
+  for (int i = 0; i < n; i++)
+    {
+      if (apps[i].finder)
+        {
+          return YES;
+        }
+    }
   /* CurApName, a Pascal string, names whatever has the processor at the
      moment, so it is looked at for a while. */
   for (int i = 0; i < 100; i++)
