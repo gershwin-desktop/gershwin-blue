@@ -10,6 +10,7 @@
 #import "BlueKeyboard.h"
 
 #include <X11/Xlib.h>
+#include <X11/Xatom.h>
 #include <X11/keysym.h>
 
 /* The menu in the menu bar and the submenus open from it. */
@@ -228,15 +229,61 @@ static void Hide(NSWindow *window)
   XSync(dpy, False);
 }
 
+/* Tells Gershwin's menu bar that the Mac's lies over it, or no longer does, so
+   that it gets out of the way: the window named is destroyed if Blue dies,
+   which counts as no longer.  The property is only taken back while it still
+   names this window, not that of another environment. */
+static void Cover(NSWindow *window, BOOL cover)
+{
+  Atom property = XInternAtom(dpy, "_GERSHWIN_MENU_BAR_COVERED", False);
+  Window root = DefaultRootWindow(dpy);
+  Window w = (Window)(uintptr_t)[window windowRef];
+
+  if (cover)
+    {
+      XChangeProperty(dpy, root, property, XA_WINDOW, 32, PropModeReplace,
+                      (unsigned char *)&w, 1);
+    }
+  else
+    {
+      Atom type = None;
+      int format = 0;
+      unsigned long count = 0, rest = 0;
+      unsigned char *data = NULL;
+
+      if (XGetWindowProperty(dpy, root, property, 0, 1, False, XA_WINDOW,
+                             &type, &format, &count, &rest, &data) == Success
+          && count == 1 && *(Window *)data == w)
+        {
+          XDeleteProperty(dpy, root, property);
+        }
+      if (data != NULL)
+        {
+          XFree(data);
+        }
+    }
+  XFlush(dpy);
+}
+
 @implementation BlueOverlayMenuBar
 {
   NSWindow *bar, *drops[LEVELS], *back;
   NSTimer *timer;
-  BOOL hidden;
+  BOOL hidden, covering;
+}
+
+- (void) cover: (BOOL)cover
+{
+  if (cover != covering)
+    {
+      covering = cover;
+      Cover(bar, cover);
+    }
 }
 
 - (void) hideAll
 {
+  [self cover: NO];
   Hide(back);
   Hide(bar);
   for (int i = 0; i < LEVELS; i++)
@@ -363,6 +410,7 @@ static void Hide(NSWindow *window)
     }
   [self show: NSMakeRect(0, 0, width, barHeight ?: 20) in: bar];
   [self showBack: barHeight ?: 20];
+  [self cover: YES];
   /* Each open menu's rectangle starts its entry. */
   for (unsigned off = 28; off <= open && shown < LEVELS; off += 28)
     {
