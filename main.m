@@ -130,6 +130,16 @@ static BOOL ShiftHeld(void)
   [preferences showingMenuBar: kind];
 }
 
+/* The Mac's own menu bar, laid over the desktop, goes as soon as the guest
+   is told to shut down, before its screen turns black. */
+- (void) hideMenuBar: (BOOL)hide
+{
+  if ([menuBar respondsToSelector: @selector(setHidden:)])
+    {
+      [menuBar setHidden: hide];
+    }
+}
+
 /* The bar the last choice made by hand asks for. */
 - (NSString *) chosenMenuBar
 {
@@ -982,6 +992,8 @@ static BOOL ShiftHeld(void)
     }
   if (quitting)
     {
+      /* The Mac may have something to answer, maybe from its menus. */
+      [self hideMenuBar: NO];
       NSInteger answer = NSRunAlertPanel(
         @"The Blue Environment has not shut down yet", @"%@",
         @"Keep Waiting", @"Quit Anyway", @"Ask Again",
@@ -1006,7 +1018,9 @@ static BOOL ShiftHeld(void)
       quitter = [[BlueQuit alloc] initWithWindows: windows];
     }
   id<BlueBackend> guest = backend;
+  __weak BlueController *weakSelf = self;
   [quitter start: ^{
+      [weakSelf hideMenuBar: YES];
       [guest askToShutDown];
     }];
   return NSTerminateCancel;

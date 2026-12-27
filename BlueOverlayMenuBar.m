@@ -201,10 +201,57 @@ static NSWindow *GuestWindow(NSView *view)
   return w;
 }
 
+/* A guest that is going down, or has not drawn yet, shows black there. */
+static BOOL Black(NSBitmapImageRep *rep)
+{
+  const uint8_t *p = [rep bitmapData];
+  NSInteger n = [rep pixelsWide] * [rep pixelsHigh];
+
+  for (NSInteger i = 0; i < n; i++, p += 4)
+    {
+      if (p[0] > 8 || p[1] > 8 || p[2] > 8)
+        {
+          return NO;
+        }
+    }
+  return YES;
+}
+
+/* Gone from the screen at once: Blue may be busy, or about to exit, before
+   GNUstep passes the request on. */
+static void Hide(NSWindow *window)
+{
+  Window w = (Window)(uintptr_t)[window windowRef];
+
+  [window orderOut: nil];
+  XUnmapWindow(dpy, w);
+  XSync(dpy, False);
+}
+
 @implementation BlueOverlayMenuBar
 {
   NSWindow *bar, *drops[LEVELS], *back;
   NSTimer *timer;
+  BOOL hidden;
+}
+
+- (void) hideAll
+{
+  Hide(back);
+  Hide(bar);
+  for (int i = 0; i < LEVELS; i++)
+    {
+      Hide(drops[i]);
+    }
+}
+
+- (void) setHidden: (BOOL)hide
+{
+  hidden = hide;
+  if (hide)
+    {
+      [self hideAll];
+    }
 }
 
 - (void) start
@@ -232,6 +279,7 @@ static NSWindow *GuestWindow(NSView *view)
 {
   GrabBackKey(NO);
   [timer invalidate];
+  [self hideAll];
   [back close];
   [bar close];
   for (int i = 0; i < LEVELS; i++)
@@ -307,14 +355,10 @@ static NSWindow *GuestWindow(NSView *view)
   blueEmu->Unlock();
 
   /* The Mac's menu bar belongs on screen only while Blue is in front. */
-  if (![NSApp isActive] && !open && !buttonDown)
+  if (hidden || (![NSApp isActive] && !open && !buttonDown)
+      || Black(BlueGuestCrop(NSMakeRect(0, 0, width, barHeight ?: 20))))
     {
-      [back orderOut: nil];
-      [bar orderOut: nil];
-      for (int i = 0; i < LEVELS; i++)
-        {
-          [drops[i] orderOut: nil];
-        }
+      [self hideAll];
       return;
     }
   [self show: NSMakeRect(0, 0, width, barHeight ?: 20) in: bar];

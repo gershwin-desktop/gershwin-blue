@@ -10,4 +10,7 @@
 @protocol BlueMenuBar <NSObject>
 - (void) start;
 - (void) stop;
+@optional
+/* Off the screen, though still in charge. */
+- (void) setHidden: (BOOL)hidden;
 @end
