@@ -124,6 +124,27 @@ int BlueEmuMemory(BlueEmuRange *out, int max) __attribute__((weak));
    said. */
 int BlueEmuCursorImage(BlueEmuCursor *out) __attribute__((weak));
 
+/* Optional: the whole clipboard, pictures and styles included, as a row of
+   items: a four byte type, a length in the host's byte order, and that many
+   bytes.  The types:
+     'TEXT'  MacRoman, lines ending in CR
+     'styl'  the guest's style scrap for it
+     'Fnam'  the fonts 'styl' names: for each, the number it uses (two bytes,
+             big endian) and its name (a length byte and the characters)
+     'PICT'  a picture, host to guest
+     'Pixl'  a picture, guest to host: width and height (four bytes each, host
+             order), then one 0x00RRGGBB pixel after another, big endian
+   BlueEmuClipboardSerial() changes with each guest copy. */
+enum { BlueEmuScrapMax = 32 * 1024 * 1024 };
+/* Bytes written; 0 when there is nothing or the emulator cannot. */
+uint32_t BlueEmuScrap(uint8_t *out, uint32_t max) __attribute__((weak));
+/* 0 when the emulator cannot: use BlueEmuSetClipboard() instead. */
+int BlueEmuSetScrap(const uint8_t *data, uint32_t length) __attribute__((weak));
+
+/* Optional: a web or mail link a program in the guest asked to have opened,
+   in MacRoman as it gave it.  Each is given once; 0 when there is none. */
+uint32_t BlueEmuLink(char *out, uint32_t max) __attribute__((weak));
+
 /* The same calls as a table, which is how Blue reaches a backend: each one
    is a bundle of its own with an emulator of its own inside. */
 typedef struct
@@ -154,6 +175,9 @@ typedef struct
   /* 1 when the emulator stopped because it failed rather than because the
      guest shut down; NULL with an emulator that cannot tell. */
   int (*Crashed)(void);
+  uint32_t (*Scrap)(uint8_t *out, uint32_t max);   /* may be NULL */
+  int (*SetScrap)(const uint8_t *data, uint32_t length);
+  uint32_t (*Link)(char *out, uint32_t max);       /* may be NULL */
 } BlueEmuAPI;
 
 /* What an emulator library exports. */

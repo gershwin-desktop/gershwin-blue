@@ -31,7 +31,8 @@ enum
   BlueRangeMax = 4,
   BlueClipMax = 256 * 1024,
   BluePeekMax = 32 * 1024,
-  BluePathMax = 1024
+  BluePathMax = 1024,
+  BlueLinkMax = 2048
 };
 
 /* Room for the pictures.  Only the pages written to take up memory. */
@@ -75,6 +76,14 @@ struct BlueShared
   BlueEmuCursor cursor;                 /* held by "lock" */
   /* Set by the emulator once the guest has shut itself down. */
   std::atomic<int32_t> shutDown;
+  /* The whole clipboard (BlueEmu.h); the bytes follow the pictures.
+     "scraps" says whether the emulator has it.  All held by "lock". */
+  int32_t scraps;
+  uint32_t guestScrapLength, hostScrapLength;
+  /* The last link asked for; the serial counts them. */
+  std::atomic<uint32_t> linkSerial;
+  uint32_t linkLength;
+  char link[BlueLinkMax];
 };
 
 static inline uint32_t *BlueScreenPixels(BlueShared *shared)
@@ -87,8 +96,19 @@ static inline char *BluePieces(BlueShared *shared)
   return reinterpret_cast<char *>(shared + 1) + BlueScreenBytes;
 }
 
+static inline uint8_t *BlueGuestScrap(BlueShared *shared)
+{
+  return reinterpret_cast<uint8_t *>(BluePieces(shared) + BluePieceBytes);
+}
+
+static inline uint8_t *BlueHostScrap(BlueShared *shared)
+{
+  return BlueGuestScrap(shared) + BlueEmuScrapMax;
+}
+
 static const size_t BlueSharedSize
-  = sizeof(BlueShared) + BlueScreenBytes + BluePieceBytes;
+  = sizeof(BlueShared) + BlueScreenBytes + BluePieceBytes
+    + 2 * (size_t)BlueEmuScrapMax;
 
 /* The emulator may die holding the lock; the other side carries on. */
 static inline void BlueSharedLock(BlueShared *shared)
@@ -119,7 +139,8 @@ enum
                                1 when readable, and the bytes */
   BlueMutedMessage,         /* a: muted */
   BlueFrontAppMessage,      /* a, b: the program's number, high and low */
-  BlueQuitAppMessage        /* as above */
+  BlueQuitAppMessage,       /* as above */
+  BlueScrapMessage          /* the items are in the host scrap */
 };
 
 #endif

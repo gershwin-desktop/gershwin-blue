@@ -194,8 +194,24 @@ static void *watch(void *)
           BlueSharedLock(memory);
           memory->guestClipLength = emu->Clipboard(memory->guestClip,
                                                    BlueClipMax);
+          memory->guestScrapLength = emu->Scrap
+            ? emu->Scrap(BlueGuestScrap(memory), BlueEmuScrapMax) : 0;
           pthread_mutex_unlock(&memory->lock);
           memory->guestClipSerial = clip;
+        }
+      if (emu->Link)
+        {
+          char link[BlueLinkMax];
+          uint32_t length = emu->Link(link, sizeof(link));
+
+          if (length)
+            {
+              BlueSharedLock(memory);
+              memcpy(memory->link, link, length);
+              memory->linkLength = length;
+              pthread_mutex_unlock(&memory->lock);
+              memory->linkSerial++;
+            }
         }
       if (!emu->Running())
         {
@@ -235,6 +251,7 @@ int main(int argc, char **argv)
   memory = static_cast<BlueShared *>(map);
   emu = BlueEmuGetAPI();
 
+  memory->scraps = emu->Scrap && emu->SetScrap;
   char started = emu->Start(argv[1]) != 0;
   pthread_t thread;
 
@@ -290,6 +307,20 @@ int main(int argc, char **argv)
                         memory->hostClip + memory->hostClipLength);
             pthread_mutex_unlock(&memory->lock);
             emu->SetClipboard(text.data(), text.size());
+          }
+          break;
+        case BlueScrapMessage:
+          {
+            std::vector<uint8_t> scrap;
+
+            BlueSharedLock(memory);
+            scrap.assign(BlueHostScrap(memory),
+                         BlueHostScrap(memory) + memory->hostScrapLength);
+            pthread_mutex_unlock(&memory->lock);
+            if (emu->SetScrap)
+              {
+                emu->SetScrap(scrap.data(), scrap.size());
+              }
           }
           break;
         case BluePausedMessage:

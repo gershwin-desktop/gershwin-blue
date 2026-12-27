@@ -342,6 +342,51 @@ int BlueEmuCursorImage(BlueEmuCursor *out)
   return 1;
 }
 
+uint32_t BlueEmuScrap(uint8_t *out, uint32_t max)
+{
+  if (!memory)
+    {
+      return 0;
+    }
+  BlueSharedLock(memory);
+  uint32_t length = memory->guestScrapLength <= max ? memory->guestScrapLength : 0;
+
+  memcpy(out, BlueGuestScrap(memory), length);
+  pthread_mutex_unlock(&memory->lock);
+  return length;
+}
+
+int BlueEmuSetScrap(const uint8_t *data, uint32_t length)
+{
+  if (!memory || !memory->scraps || length > BlueEmuScrapMax)
+    {
+      return 0;
+    }
+  BlueSharedLock(memory);
+  memcpy(BlueHostScrap(memory), data, length);
+  memory->hostScrapLength = length;
+  pthread_mutex_unlock(&memory->lock);
+  post(BlueScrapMessage);
+  return 1;
+}
+
+uint32_t BlueEmuLink(char *out, uint32_t max)
+{
+  static uint32_t seen = 0;
+
+  if (!memory || memory->linkSerial.load() == seen)
+    {
+      return 0;
+    }
+  BlueSharedLock(memory);
+  seen = memory->linkSerial.load();
+  uint32_t length = memory->linkLength < max ? memory->linkLength : max;
+
+  memcpy(out, memory->link, length);
+  pthread_mutex_unlock(&memory->lock);
+  return length;
+}
+
 /* Asks the emulator for guest memory it cannot give Blue directly. */
 static bool ask(uint32_t address, char *out, uint32_t length)
 {

@@ -36,7 +36,12 @@ const BlueEmuAPI *BlueEmuGetAPI(void)
     BlueEmuCursorImage,
 #ifdef BLUE_EMU_CRASHED
     BlueEmuCrashed,
+#else
+    0,     /* only Blue's side knows; the calls below keep their places */
 #endif
+    BlueEmuScrap,
+    BlueEmuSetScrap,
+    BlueEmuLink,
   };
 
   return &api;
