@@ -10,10 +10,11 @@
 extern "C" {
 #endif
 
-/* Before Start: the Executor program, the folder the guest is to see and the
-   size of its screen. */
+/* Before Start: the Executor program, the folder the guest is to see, the
+   disk images to mount, as paths with ':' between them, and the size of its
+   screen. */
 void BlueExecutorConfigure(const char *program, const char *shared,
-                           int width, int height);
+                           const char *disks, int width, int height);
 /* Asks the guest's program to quit, waits, and ends Executor. */
 void BlueExecutorQuit(void);
 

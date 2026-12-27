@@ -69,6 +69,74 @@
   return YES;
 }
 
+/*
+ * Whether Executor can mount the file: a volume with the Macintosh's HFS, bare
+ * or in a partition map.  It takes what is beyond a whole number of 512 byte
+ * blocks for a header, which also covers DiskCopy 4.2 images without tags.
+ */
+static BOOL Mountable(NSString *path)
+{
+  NSFileHandle *file = [NSFileHandle fileHandleForReadingAtPath: path];
+  unsigned long long size = [file seekToEndOfFile];
+
+  if (size < 1536)
+    {
+      return NO;
+    }
+  [file seekToFileOffset: size % 512];
+  NSData *data = [file readDataOfLength: 1536];
+  const uint8_t *p = [data bytes];
+
+  [file closeFile];
+  return [data length] == 1536
+    && ((p[1024] == 'B' && p[1025] == 'D')
+        || (p[0] == 'E' && p[1] == 'R' && p[512] == 'P' && p[513] == 'M'));
+}
+
+/*
+ * The guest has no way to take a disk from Blue while it runs, so the images
+ * in the Disks folder are mounted when it starts, and written to where the
+ * file may be written.  Their paths, with ':' between them.
+ */
+- (NSString *) diskImages: (NSString *)disks
+{
+  NSFileManager *files = [NSFileManager defaultManager];
+  NSMutableArray *paths = [NSMutableArray array];
+
+  [files createDirectoryAtPath: disks withIntermediateDirectories: YES
+                    attributes: nil error: NULL];
+  for (NSString *name in [[files contentsOfDirectoryAtPath: disks error: NULL]
+                           sortedArrayUsingSelector: @selector(compare:)])
+    {
+      NSString *path = [disks stringByAppendingPathComponent: name];
+      /* What it is, also when it is a link to somewhere else. */
+      NSDictionary *file = [files attributesOfItemAtPath:
+        [path stringByResolvingSymlinksInPath] error: NULL];
+
+      if ([name hasPrefix: @"."]
+          || ![[file fileType] isEqualToString: NSFileTypeRegular])
+        {
+          continue;
+        }
+      /* Executor splits its list at these. */
+      if ([path rangeOfCharacterFromSet:
+            [NSCharacterSet characterSetWithCharactersInString: @":;"]].location
+          != NSNotFound || !Mountable(path))
+        {
+          NSLog(@"Blue: %@ cannot be mounted", name);
+          continue;
+        }
+      NSLog(@"Blue: mounting %@", name);
+      [paths addObject: path];
+    }
+  return [paths componentsJoinedByString: @":"];
+}
+
+- (BOOL) attachesDisksFolder
+{
+  return YES;
+}
+
 - (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
                       drives: (NSArray *)drives screen: (NSSize)screen
 {
@@ -88,6 +156,9 @@
 
   BlueExecutorConfigure([program fileSystemRepresentation],
                         [shared fileSystemRepresentation],
+                        [[self diskImages:
+                          [folder stringByAppendingPathComponent: @"Disks"]]
+                          UTF8String],
                         MAX((int)(screen.width * part), 512),
                         MAX((int)(screen.height * part), 342));
   if (!emu->Start([vm fileSystemRepresentation]))

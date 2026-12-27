@@ -19,6 +19,8 @@ extern NSString * const BlueInfiniteHDDefault;
 /* The software library disk's name at the site, without ".dsk": "Infinite HD"
    unless a backend's systems need another, set before it is inserted. */
 @property (copy) NSString *infiniteHD;
+/* How many removable drives there are, set before -drives is first asked. */
+@property int driveCount;
 /* "folder" is the backend's, "reads" whether its systems know 400K floppies'
    file system.  Every drive starts empty. */
 - (instancetype) initWithFolder: (NSString *)folder readsMFS: (BOOL)reads;

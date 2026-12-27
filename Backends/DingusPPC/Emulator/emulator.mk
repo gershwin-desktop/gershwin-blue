@@ -9,7 +9,8 @@ dirs := core cpu/ppc debugger devices devices/common devices/common/* \
 sources := $(filter-out $(skip),$(foreach d,$(dirs),$(wildcard $(SRC)/$(d)/*.cpp))) \
         $(SRC)/thirdparty/loguru/loguru.cpp
 objects := $(patsubst $(SRC)/%.cpp,$(OUT)/%.o,$(sources)) \
-        $(patsubst %.cpp,$(OUT)/blue/%.o,$(notdir $(wildcard $(HERE)/*.cpp) $(COMMON)/BlueEmuAPI.cpp))
+        $(patsubst %.cpp,$(OUT)/blue/%.o,$(notdir $(wildcard $(HERE)/*.cpp) $(COMMON)/BlueEmuAPI.cpp \
+                $(COMMON)/BlueDisk.cpp))
 
 flags := -std=c++20 -g -O3 -fPIC -fno-strict-aliasing \
         -DSUPPORTS_PPC_LITTLE_ENDIAN_MODE=0 -DSUPPORTS_MEMORY_CTRL_ENDIAN_MODE=0 \
@@ -20,7 +21,7 @@ flags := -std=c++20 -g -O3 -fPIC -fno-strict-aliasing \
 vpath %.cpp $(HERE) $(COMMON)
 
 $(OUT)/libDingusPPC.so: $(objects)
-	$(CXX) -shared -Wl,-Bsymbolic -Wl,-z,defs -o $@ $(objects) -lasound -lpthread -ldl
+	$(CXX) -shared -Wl,-Bsymbolic -Wl,-z,defs -o $@ $(objects) -lasound -lcurl -lpthread -ldl
 
 $(OUT)/blue/%.o: %.cpp
 	@mkdir -p $(dir $@)

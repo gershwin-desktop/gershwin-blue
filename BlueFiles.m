@@ -493,12 +493,12 @@ BOOL BlueFilesOpen(NSString *hostPath)
     }
   NSString *kind = [[path pathExtension] lowercaseString];
 
-  /* A disk image goes into a drive.  A ".bin" is one when it is not
-     MacBinary but a raw CD. */
+  /* A disk image goes into a drive, whether it is one is told from what is
+     in it. */
   if (!IsFolder(path)
-      && ([@[ @"dsk", @"img", @"image", @"iso", @"toast", @"cdr", @"hfv",
-              @"dc42", @"diskcopy", @"ima" ] containsObject: kind]
-          || ([kind isEqualToString: @"bin"] && !IsMacBinary(path))))
+      && [@[ @"dsk", @"img", @"image", @"iso", @"toast", @"cdr", @"hfv",
+             @"dc42", @"diskcopy", @"ima", @"hda", @"cue", @"bin", @"dmg",
+             @"gz", @"zip" ] containsObject: kind])
     {
       int disk = BlueDiskImagesOpen(path);
 

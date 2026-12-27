@@ -38,6 +38,7 @@
 
 std::string blueDiskHeader;
 std::string blueDiskShared;
+std::vector<std::string> blueDiskSlots;
 
 /* How much RAM the machine has (rambank1_size in the settings). */
 static const uint32_t RamSize = 256 << 20;
@@ -202,7 +203,7 @@ void BlueInputPoll(const std::function<void(const KeyboardEvent &)> &keyboard,
     }
 }
 
-/* The settings file: "key value" lines.  "bootrom", "header", "shared" and "folder"
+/* The settings file: "key value" lines.  "bootrom", "header", "shared", "drive" (one per line) and "folder"
    are
    Blue's; the rest are DingusPPC's machine settings. */
 static std::map<std::string, std::string> settings;
@@ -215,6 +216,7 @@ static bool run_machine(const std::vector<char> &rom, size_t romSize)
         || MachineFactory::create_machine_for_id(machine, const_cast<char *>(rom.data()), romSize) < 0)
         return false;
 
+    BlueDrivesReset();
     static TimerInfo eventTimer;
     TimerManager::get_instance()->add_cyclic_timer(eventTimer, MSECS_TO_NSECS(11),
         [](uint64_t, uint64_t) { EventManager::get_instance()->poll_events(); });
@@ -240,7 +242,11 @@ static void emulate(std::string prefs)
 
     while (std::getline(file, line)) {
         size_t space = line.find(' ');
-        if (space != std::string::npos)
+        if (space == std::string::npos)
+            continue;
+        if (line.substr(0, space) == "drive")
+            blueDiskSlots.push_back(line.substr(space + 1));
+        else
             settings[line.substr(0, space)] = line.substr(space + 1);
     }
     blueDiskHeader = settings["header"];

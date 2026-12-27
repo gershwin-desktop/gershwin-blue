@@ -143,11 +143,87 @@ typedef struct
     [image objectAtIndex: 4]];
 }
 
+/*
+ * The guest has no way to take a disk from Blue while it runs, so the images
+ * in the Disks folder are attached when it starts: CD images to a CD-ROM drive
+ * each, read-only, floppy images of a PC or NeXT size to the floppy drive of a
+ * NeXTstation, and others as further SCSI disks, which the guest can write to
+ * when the file may be written.  "scsi" gets the lines for the [HardDisk]
+ * section, "floppy" those for [Floppy].
+ */
+- (void) attach: (NSString *)disks scsi: (NSMutableString *)scsi
+         floppy: (NSMutableString *)floppy
+{
+  NSFileManager *files = [NSFileManager defaultManager];
+  int target = 1;               /* 0 is the system disk */
+
+  [files createDirectoryAtPath: disks withIntermediateDirectories: YES
+                    attributes: nil error: NULL];
+  for (NSString *name in [[files contentsOfDirectoryAtPath: disks error: NULL]
+                           sortedArrayUsingSelector: @selector(compare:)])
+    {
+      NSString *path = [disks stringByAppendingPathComponent: name];
+      NSString *kind = [[name pathExtension] lowercaseString];
+      /* What it is, also when it is a link to somewhere else. */
+      NSDictionary *file = [files attributesOfItemAtPath:
+        [path stringByResolvingSymlinksInPath] error: NULL];
+      unsigned long long size = [file fileSize];
+      BOOL cd = [@[ @"iso", @"cdr", @"toast" ] containsObject: kind];
+      BOOL image = cd || [@[ @"dsk", @"img", @"ima", @"flp", @"floppy",
+                             @"hd", @"hda", @"hdd", @"hfv", @"raw" ]
+                           containsObject: kind];
+
+      /* The settings are one line each. */
+      if ([name hasPrefix: @"."] || !image || size == 0
+          || ![[file fileType] isEqualToString: NSFileTypeRegular]
+          || [path rangeOfCharacterFromSet:
+               [NSCharacterSet newlineCharacterSet]].location != NSNotFound)
+        {
+          continue;
+        }
+      if (!cd && (size == 737280 || size == 1474560 || size == 2949120))
+        {
+          if ([self machine].type != 2 || [floppy length] > 0)
+            {
+              NSLog(@"Blue: no floppy drive for %@", name);
+              continue;
+            }
+          [floppy appendFormat: @"szImageName0 = %@\nbDriveConnected0 = TRUE\n"
+            @"bDiskInserted0 = TRUE\nbWriteProtected0 = %@\n", path,
+            [files isWritableFileAtPath: path] ? @"FALSE" : @"TRUE"];
+        }
+      else if (target > 6)
+        {
+          NSLog(@"Blue: no SCSI address is left for %@", name);
+          continue;
+        }
+      else
+        {
+          [scsi appendFormat: @"szImageName%d = %@\nnDeviceType%d = %d\n"
+            @"bDiskInserted%d = TRUE\nbWriteProtected%d = %@\n",
+            target, path, target, cd ? 2 : 1, target, target,
+            cd || ![files isWritableFileAtPath: path] ? @"TRUE" : @"FALSE"];
+          target++;
+        }
+      NSLog(@"Blue: attaching %@", name);
+    }
+}
+
+- (BOOL) attachesDisksFolder
+{
+  return YES;
+}
+
 - (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
                       drives: (NSArray *)drives screen: (NSSize)screen
 {
   Machine m = [self machine];
   NSString *rom = [folder stringByAppendingPathComponent: m.rom];
+  NSMutableString *scsi = [NSMutableString string];
+  NSMutableString *floppy = [NSMutableString string];
+
+  [self attach: [folder stringByAppendingPathComponent: @"Disks"]
+          scsi: scsi floppy: floppy];
   NSString *cfg = [NSString stringWithFormat:
     @"[ConfigDialog]\nbShowConfigDialogAtStartup = FALSE\n"
     @"[Screen]\nnMonitorType = 0\nbShowStatusbar = FALSE\n"
@@ -158,7 +234,8 @@ typedef struct
     @"bEnableSoundTest = FALSE\nbEnableSCSITest = FALSE\n"
     @"bVerbose = FALSE\nbVisible = FALSE\n"
     @"[HardDisk]\nszImageName0 = %@\nnDeviceType0 = 1\n"
-    @"bDiskInserted0 = TRUE\nbWriteProtected0 = FALSE\n"
+    @"bDiskInserted0 = TRUE\nbWriteProtected0 = FALSE\n%@"
+    @"[Floppy]\n%@"
     /* The guest mounts "shared" over NFS from the server "nfs". */
     @"[Ethernet]\nbEthernetConnected = TRUE\nnHostInterface = 0\n"
     @"szNFSPathName0 = %@\nszNFSHostName0 = nfs\n"
@@ -174,6 +251,7 @@ typedef struct
     @"bEnabled2 = FALSE\n",
     m.memory, m.memory, m.memory, m.memory,
     [folder stringByAppendingPathComponent: [self disk]],
+    scsi, floppy,
     shared, rom, rom, rom, folder,
     m.type, m.colour ? @"TRUE" : @"FALSE", m.turbo ? @"TRUE" : @"FALSE",
     m.type == 0 ? @"TRUE" : @"FALSE", m.type == 0 ? @"FALSE" : @"TRUE",

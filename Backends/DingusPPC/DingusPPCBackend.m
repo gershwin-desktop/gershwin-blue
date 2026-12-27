@@ -84,6 +84,17 @@ static const struct { int width, height; const char *name; } Monitors[] = {
            boolForKey: @"DingusPPCWholeScreen"];
 }
 
+/* Its CD-ROM drive takes any disk image, read-only, one at a time. */
+- (BOOL) hasDrives
+{
+  return YES;
+}
+
+- (int) driveCount
+{
+  return 1;
+}
+
 - (NSArray *) systems
 {
   NSMutableArray *names = [NSMutableArray array];
@@ -145,8 +156,6 @@ static const struct { int width, height; const char *name; } Monitors[] = {
   NSString *vm = [folder stringByAppendingPathComponent: @"vm"];
   unsigned m = 0, last = sizeof(Monitors) / sizeof(Monitors[0]) - 1;
 
-  /* This emulator takes no removable drives. */
-  (void)drives;
   [[NSFileManager defaultManager] createDirectoryAtPath: vm
     withIntermediateDirectories: YES attributes: nil error: NULL];
   while (m < last && (Monitors[m].width > screen.width
@@ -160,6 +169,11 @@ static const struct { int width, height; const char *name; } Monitors[] = {
     vm, [folder stringByAppendingPathComponent: @"Mac OS ROM"],
     [folder stringByAppendingPathComponent: @"Disk Driver.hda"],
     [folder stringByAppendingPathComponent: [self disk]], Monitors[m].name];
+  /* They share the CD-ROM drive of the machine (drives_blue.cpp). */
+  for (NSString *drive in drives)
+    {
+      prefs = [prefs stringByAppendingFormat: @"drive %@\n", drive];
+    }
   /* It cannot show a folder either, so the guest gets what is in the shared
      one as a second volume.  What a run that did not end well left on it is
      brought back first. */

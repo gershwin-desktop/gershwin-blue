@@ -17,7 +17,7 @@
       NSRole = Viewer;
       NSIcon = "BlueDiskImage.png";
       NSUnixExtensions = (dsk, img, image, iso, toast, cdr, hfv, dc42,
-                          diskcopy, ima);
+                          diskcopy, ima, hda, cue, dmg);
     }
   );
 }

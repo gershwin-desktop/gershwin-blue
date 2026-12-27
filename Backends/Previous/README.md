@@ -13,6 +13,19 @@ The guest is one screen of 1120x832 in one window, with its own menus. There
 are no separate windows, no menus in Gershwin's menu bar, no shared clipboard,
 no opening of files or dropping them on the guest, and no disk and CD library.
 
+- Disk images of your own go into
+  `Library/Application Support/Blue/Previous/Disks` (made at the first start)
+  and are attached when the environment starts, in the order of their names; a
+  link there to an image elsewhere will do. `.iso`, `.cdr` and `.toast` are
+  CD-ROMs, read-only. Images of 720K, 1.44 MB or 2.88 MB are floppies, one of
+  them, on a NeXTstation (not NeXTSTEP 1.0a). Other `.dsk`, `.img`, `.ima`,
+  `.hd`, `.hda`, `.hdd`, `.hfv` and `.raw` files are SCSI disks, which the
+  guest writes to unless the file is read-only. Six CDs and disks at most.
+  Compressed, DiskCopy and raw 2352-byte images are not understood. For a
+  disk that NeXTSTEP cannot read, a new empty one for instance, it offers
+  **Initialize**, which erases it, or **Ignore**; while that question is open,
+  shutting down waits.
+
 - The host's files are under `/Net/nfs` in the guest: all of `/`, without the
   system's folders (`Common/BlueReach.h`), or the folder chosen in Preferences.
 - The guest's pointer follows yours over its window.

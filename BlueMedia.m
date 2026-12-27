@@ -280,7 +280,7 @@ static NSString *MainScript(NSString **base)
   BOOL mfs, refresh;
 }
 
-@synthesize infiniteHD;
+@synthesize infiniteHD, driveCount;
 
 /* What its files are called, so that two library disks do not mix. */
 - (NSString *) libraryName
@@ -299,6 +299,7 @@ static NSString *MainScript(NSString **base)
   if ((self = [super init]))
     {
       mfs = reads;
+      driveCount = DriveCount;
       infiniteHD = @"Infinite HD";
       folder = [backend stringByAppendingPathComponent: @"media"];
       [[NSFileManager defaultManager]
@@ -321,7 +322,7 @@ static NSString *MainScript(NSString **base)
 {
   NSMutableArray *drives = [NSMutableArray array];
 
-  for (int i = 1; i <= DriveCount; i++)
+  for (int i = 1; i <= driveCount; i++)
     {
       [drives addObject:
         [self path: [NSString stringWithFormat: @"drive%d.blueslot", i]]];

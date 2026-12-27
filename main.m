@@ -172,6 +172,7 @@ static BOOL ShiftHeld(void)
       [blue addItemWithTitle: @"Disks and CDs..."
                       action: @selector(showLibrary:) keyEquivalent: @""];
     }
+  BlueDiskImagesMenu(blue);
   BlueInstancesAddMenu(blue);
   [blue addItemWithTitle: @"Quit" action: @selector(terminate:)
            keyEquivalent: @"q"];
@@ -494,7 +495,13 @@ static BOOL ShiftHeld(void)
     {
       media.infiniteHD = [backend infiniteHD];
     }
-  BlueDiskImagesUse([self hasDrives] ? media : nil);
+  if ([backend respondsToSelector: @selector(driveCount)])
+    {
+      media.driveCount = [backend driveCount];
+    }
+  BlueDiskImagesUse([self hasDrives] ? media : nil, [self folder],
+    [backend respondsToSelector: @selector(attachesDisksFolder)]
+      && [backend attachesDisksFolder]);
   if ([self hasDrives]
       && [[NSUserDefaults standardUserDefaults] boolForKey: BlueInfiniteHDDefault])
     {

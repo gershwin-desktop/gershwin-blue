@@ -48,6 +48,20 @@ void BlueWindowsForget(void);
 void BlueGuestStart(uint8_t *memory, uint32_t size);
 void BlueGuestStop(void);
 
+/* The files of Blue's removable drives, set before the machine is made. */
+extern std::vector<std::string> blueDiskSlots;
+
+static inline bool BlueIsSlot(const std::string &path)
+{
+    return path.size() > 9 && path.compare(path.size() - 9, 9, ".blueslot") == 0;
+}
+
+/* Called by the event manager, on the emulation thread: puts the disks of
+   Blue's drives into the machine's CD-ROM drives and takes them out. */
+void BlueDrivesPoll();
+/* Forgets what was in them; the machine is new. */
+void BlueDrivesReset();
+
 /* Called by the display, on the emulation thread. */
 void BlueCursorPublish(const uint32_t *pixels, int width, int height);
 void BlueFramePublish(const uint32_t *pixels, int width, int height);

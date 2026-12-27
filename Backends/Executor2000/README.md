@@ -31,6 +31,18 @@ Blue shows them itself; a pop-up menu is a window of its own.  Menus and
 window records are read straight from Executor's memory
 (`process_vm_readv`), as with the other backends.
 
+## Disk images
+
+Disk images of your own go into
+`Library/Application Support/Blue/Executor2000/Disks` (made at the first
+start) and are mounted when the environment starts; a link there to an image
+elsewhere will do. Executor reads only the Macintosh's HFS: floppy and hard
+disk images, bare or with a partition map, and DiskCopy 4.2 images without
+tags. Other files, among them ISO 9660 CDs and 400K (MFS) floppies, are left
+out, as is a file whose path has a `:` or `;`. The guest writes to the image
+unless the file is read-only, and Executor may be ended without saving what it
+still holds, so work on a copy of anything that matters.
+
 ## Shared files
 
 The guest works on your own files, in place.  The shared volume is kept as by
@@ -53,9 +65,9 @@ reaches the host after Command-C or Command-X, not after a menu's Copy when the
 program keeps a clipboard of its own.  Quit ends a program that asks whether to
 save after five seconds, losing what was not saved.
 
-Not offered: opening a file from Gershwin, disks and CDs from the library,
-system versions, network, PowerPC-only programs, and the guest's own pointer
-shapes.
+Not offered: opening a file from Gershwin, disks and CDs from the library or
+while it runs, system versions, network, PowerPC-only programs, and the guest's
+own pointer shapes.
 
 ## Known problems
 

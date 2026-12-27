@@ -9,6 +9,7 @@
 #include "BlueDisk.h"
 
 #include <curl/curl.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -368,7 +369,8 @@ static size_t Raw(BlueDisk *d, uint8_t *to, const uint8_t *from,
 }
 
 /* A disk image on this computer: no server and no cache.  "url" is its path.
-   It is only ever written when the description says so. */
+   It is only ever written when the description says so, and while it may be
+   written no one else gets it: two guests writing one volume would ruin it. */
 static BlueDisk *OpenFile(std::map<std::string, std::string> &keys)
 {
   BlueDisk *d = new BlueDisk;
@@ -376,14 +378,19 @@ static BlueDisk *OpenFile(std::map<std::string, std::string> &keys)
 
   d->chunks = d->pieces = false;
   d->file = true;
-  d->writable = keys["writable"] == "1";
   d->sector = atoll(keys["sector"].c_str());
+  d->writable = keys["writable"] == "1" && d->sector != 2352;
   d->offset = atoll(keys["offset"].c_str());
   d->chunkSize = 0;
   d->curl = NULL;
   d->map = -1;
-  d->data = open(keys["url"].c_str(), d->writable ? O_RDWR : O_RDONLY);
-  if (d->data < 0 || fstat(d->data, &st) != 0 || !S_ISREG(st.st_mode))
+  d->data = open(keys["url"].c_str(),
+                 (d->writable ? O_RDWR : O_RDONLY) | O_CLOEXEC);
+  /* The lock is given back when the file is closed.  A file system that has no
+     locks is used without one. */
+  if (d->data < 0 || fstat(d->data, &st) != 0 || !S_ISREG(st.st_mode)
+      || (flock(d->data, (d->writable ? LOCK_EX : LOCK_SH) | LOCK_NB) != 0
+          && errno == EWOULDBLOCK))
     {
       BlueDiskClose(d);
       return NULL;
@@ -393,7 +400,7 @@ static BlueDisk *OpenFile(std::map<std::string, std::string> &keys)
   long long data = d->sector == 2352 ? d->size / 2352 * 2048 : d->size;
   d->length = keys.count("length") ? atoll(keys["length"].c_str())
                                    : data - d->offset;
-  if (d->offset < 0 || d->length <= 0 || d->offset + d->length > data)
+  if (d->offset < 0 || d->length <= 0 || d->length > data - d->offset)
     {
       BlueDiskClose(d);
       return NULL;

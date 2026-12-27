@@ -24,6 +24,7 @@ void EventManager::poll_events()
     BlueInputPoll(
         [this](const KeyboardEvent &e) { this->_keyboard_signal.emit(e); },
         [this](const MouseEvent &e) { this->_mouse_signal.emit(e); });
+    BlueDrivesPoll();
     this->_post_signal.emit();
 }
 

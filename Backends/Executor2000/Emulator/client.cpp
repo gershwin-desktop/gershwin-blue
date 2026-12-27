@@ -32,7 +32,7 @@
 
 extern char **environ;
 
-static std::string program, shared;
+static std::string program, shared, disks;
 static int screenWidth = 800, screenHeight = 600;
 static pid_t child = -1;
 static int input = -1;
@@ -53,10 +53,11 @@ static Windows windows;
 static std::vector<uint32_t> pool;
 
 void BlueExecutorConfigure(const char *path, const char *sharedFolder,
-                           int width, int height)
+                           const char *diskImages, int width, int height)
 {
     program = path;
     shared = sharedFolder;
+    disks = diskImages;
     screenWidth = width;
     screenHeight = height;
 }
@@ -114,8 +115,14 @@ int BlueEmuStart(const char *vmdir)
         { "PrintDef", "printdef.ini" },
     };
     for(const auto &place : places)
-        env.push_back(std::string(place[0]) + "=" + vmdir + "/.executor/"
-                      + place[1]);
+    {
+        std::string entry = std::string(place[0]) + "=" + vmdir
+                            + "/.executor/" + place[1];
+        /* MacVolumes is a list: Executor mounts each as it starts. */
+        if(!disks.empty() && strcmp(place[0], "MacVolumes") == 0)
+            entry += ":" + disks;
+        env.push_back(entry);
+    }
     env.push_back(std::string("BLUE_SYSTEM=") + vmdir);
     env.push_back("BLUE_SHARED=" + shared);
     /* Go on where Executor's debugger would stop for a command. */

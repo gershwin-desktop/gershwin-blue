@@ -11,7 +11,8 @@
  *   kind      chunks (files named by their hashes), ranges (one file) or
  *             pieces (one file, served as url/start-end.chunk), or file (a
  *             disk image on this computer, then used in place: no size,
- *             chunksize or cache)
+ *             chunksize or cache; locked while open, for one writer or
+ *             any number of readers)
  *   url       the folder of the chunks, or the file or its path
  *   size      bytes
  *   chunksize bytes per piece
@@ -34,7 +35,7 @@ extern "C" {
 
 typedef struct BlueDisk BlueDisk;
 
-/* NULL when the description cannot be used. */
+/* NULL when the description cannot be used, or its file is in use. */
 BlueDisk *BlueDiskOpen(const char *description);
 void BlueDiskClose(BlueDisk *disk);
 long long BlueDiskSize(BlueDisk *disk);

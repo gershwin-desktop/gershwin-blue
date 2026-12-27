@@ -53,6 +53,10 @@
 /* It adds the "drives" it is given, so disks can be put into them.  Without
    this the library is not offered. */
 - (BOOL) hasDrives;
+/* How many of them it can use at a time, when not all. */
+- (int) driveCount;
+/* It attaches the disk images in Disks in its folder when it starts. */
+- (BOOL) attachesDisksFolder;
 /* It shows all of "/" as BlueReach.h allows, so may be given that to share.
    Without this it gets ~/Shared instead. */
 - (BOOL) sharesRoot;

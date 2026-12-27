@@ -13,7 +13,7 @@ submodule the first time.
 
 This needs GNUstep Make, AppKit, Xlib, ALSA (`libasound2-dev`), autoconf, `file` and
 a C++ compiler, and `curl` and its development files
-(`libcurl4-openssl-dev`).
+(`libcurl4-openssl-dev`), and zlib (`zlib1g-dev`).
 
 ## Backends
 
@@ -101,10 +101,27 @@ off.
 - The text clipboard is shared, sound plays through ALSA, and the environment
   has network access.
 
-Opening a disk image in the file manager, or dropping it on an environment
-window (`.dsk`, `.img`, `.image`, `.iso`, `.toast`, `.cdr`, `.hfv`, `.dc42`,
-raw CD `.bin`), puts it into a drive, locked so that it is never changed, and
-opens its window. **Eject** in the Blue menu takes it out again.
+Opening a disk image in the file manager, dropping it on an environment window,
+or **Open Disk Image...** in the Blue menu or in **Disks and CDs** puts it into
+a drive and opens its window. **Eject** in the Blue menu takes it out again.
+It may be a floppy, a hard disk (bare or partitioned, `.hda` of SCSI card
+adapters included), a CD or DVD (`.iso`, `.toast`, `.cdr`, raw `.bin`/`.cue`),
+a DiskCopy 4.2 image, or one of these packed with gzip or zip or in a `.dmg`,
+which is unpacked first. What it is is told from its contents. A disk is locked
+unless **Allow changes to the disk** was ticked when it was opened, which is
+remembered for that file (make the file read-only to lock it again), and one
+environment at a time can write to it.
+
+**New Disk...** makes an empty, formatted disk and puts it in: an 800K or
+1.4 MB floppy, or a hard disk up to 2 GB, bare for emulators or partitioned
+for SCSI card adapters such as BlueSCSI. The files are plain raw images, which
+other emulators read as they are. The partitioned kind has no SCSI driver (the
+usual ones cannot be passed on): before a real Mac mounts it from an adapter,
+a disk utility there has to install one, and it cannot be started from until a
+system is installed on it.
+
+DingusPPC has one drive, its CD-ROM, so every disk is locked there. Previous
+and Executor2000 take the images in `Disks` in their folder when they start.
 
 Printing from a program in the environment goes to the computer's default
 printer. Where there is none, or with the `BluePrintToPDF` default set, it
@@ -231,8 +248,9 @@ which only an administrator can grant.
 
 It emulates the hardware of a G3 desktop computer and starts 9.2.2, 9.1 or 8.6,
 as chosen in Preferences. Each of its windows is a window of its own, with its
-menus in Gershwin's menu bar. Drag and drop, opening files, the clipboard,
-networking, and disks and CDs from the library are not available with it. It gets a copy of the shared folder as a disk of its own,
+menus in Gershwin's menu bar. Opening files other than disk images, the
+clipboard, and networking are not available with it. Disk images and the library's disks
+go into its one CD-ROM drive, locked. It gets a copy of the shared folder as a disk of its own,
 made when it starts, and what changed there is copied back afterwards: neither
 side sees the other's changes in between. A host file changed meanwhile is
 kept, with the guest's beside it as "(from Mac)", and what the guest threw

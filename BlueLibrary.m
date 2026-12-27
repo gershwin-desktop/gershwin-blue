@@ -9,6 +9,7 @@
 
 #import "BlueBackends.h"
 #import "BlueCollections.h"
+#import "BlueDiskImages.h"
 #import "BlueFiles.h"
 #import "BlueWindows.h"
 
@@ -137,7 +138,7 @@ void BlueLibraryOpenVolume(NSString *name)
 
 - (void) build
 {
-  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 520, 452)
+  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(0, 0, 520, 488)
     styleMask: NSTitledWindowMask | NSClosableWindowMask
       backing: NSBackingStoreBuffered defer: NO];
   [window setTitle: @"Disks and CDs"];
@@ -145,7 +146,7 @@ void BlueLibraryOpenVolume(NSString *name)
   [window setLevel: NSFloatingWindowLevel];
   NSView *view = [window contentView];
 
-  source = [[BluePopUp alloc] initWithFrame: NSMakeRect(20, 416, 370, 22)
+  source = [[BluePopUp alloc] initWithFrame: NSMakeRect(20, 452, 370, 22)
                                       pullsDown: NO];
   [source addItemsWithTitles: @[ @"Infinite Mac",
     @"Shareware CDs on archive.org", @"Garden collections on archive.org" ]];
@@ -154,26 +155,26 @@ void BlueLibraryOpenVolume(NSString *name)
   [view addSubview: source];
 
   NSButton *reload = [[NSButton alloc]
-                       initWithFrame: NSMakeRect(400, 415, 100, 24)];
+                       initWithFrame: NSMakeRect(400, 451, 100, 24)];
   [reload setTitle: @"Reload"];
   [reload setTarget: self];
   [reload setAction: @selector(reload:)];
   [view addSubview: reload];
 
-  hd = [[NSButton alloc] initWithFrame: NSMakeRect(20, 384, 480, 24)];
+  hd = [[NSButton alloc] initWithFrame: NSMakeRect(20, 420, 480, 24)];
   [hd setButtonType: NSSwitchButton];
   [hd setTitle: @"Infinite HD, a disk full of software"];
   [hd setTarget: self];
   [hd setAction: @selector(hd:)];
   [view addSubview: hd];
 
-  search = [[NSSearchField alloc] initWithFrame: NSMakeRect(20, 350, 480, 24)];
+  search = [[NSSearchField alloc] initWithFrame: NSMakeRect(20, 386, 480, 24)];
   [search setTarget: self];
   [search setAction: @selector(search:)];
   [view addSubview: search];
 
   NSScrollView *scroll = [[NSScrollView alloc]
-    initWithFrame: NSMakeRect(20, 56, 480, 284)];
+    initWithFrame: NSMakeRect(20, 92, 480, 284)];
   table = [[NSTableView alloc] initWithFrame: [[scroll contentView] bounds]];
   for (NSArray *c in @[ @[ @"title", @"CD or floppy", @340 ],
                         @[ @"category", @"Category", @120 ] ])
@@ -194,18 +195,41 @@ void BlueLibraryOpenVolume(NSString *name)
   [scroll setHasVerticalScroller: YES];
   [view addSubview: scroll];
 
-  status = [[NSTextField alloc] initWithFrame: NSMakeRect(20, 18, 370, 22)];
+  status = [[NSTextField alloc] initWithFrame: NSMakeRect(20, 54, 370, 22)];
   [status setBezeled: NO];
   [status setDrawsBackground: NO];
   [status setEditable: NO];
   [view addSubview: status];
 
-  action = [[NSButton alloc] initWithFrame: NSMakeRect(400, 16, 100, 24)];
+  action = [[NSButton alloc] initWithFrame: NSMakeRect(400, 52, 100, 24)];
   [action setTitle: @"Insert"];
   [action setTarget: self];
   [action setAction: @selector(act:)];
   [view addSubview: action];
+  /* Images on this computer. */
+  NSButton *open = [[NSButton alloc] initWithFrame: NSMakeRect(20, 16, 160, 24)];
+  [open setTitle: @"Open Disk Image..."];
+  [open setTarget: self];
+  [open setAction: @selector(openImage:)];
+  [view addSubview: open];
+
+  NSButton *fresh = [[NSButton alloc]
+                      initWithFrame: NSMakeRect(188, 16, 120, 24)];
+  [fresh setTitle: @"New Disk..."];
+  [fresh setTarget: self];
+  [fresh setAction: @selector(newImage:)];
+  [view addSubview: fresh];
   [window center];
+}
+
+- (void) openImage: (id)sender
+{
+  BlueDiskImagesChoose();
+}
+
+- (void) newImage: (id)sender
+{
+  BlueDiskImagesNew();
 }
 
 - (void) show

@@ -37,7 +37,9 @@ Blue_OBJC_FILES += BlueCollections.m
 Blue_OBJC_FILES += BlueDiskImages.m BluePrint.m
 # One Blue for each environment that runs.
 Blue_OBJC_FILES += BlueInstances.m
-Blue_GUI_LIBS = -lX11 -lXext -lcurl
+# What an image is, unpacking it, and new disks.
+Blue_CC_FILES += Common/BlueDiskFormat.cpp Common/BlueNewDisk.cpp
+Blue_GUI_LIBS = -lX11 -lXext -lcurl -lz
 Blue_RESOURCE_FILES = Icons/BlueArchive.png Icons/BlueEncoded.png \
 	Icons/BlueDiskImage.png
 ADDITIONAL_OBJCFLAGS += -fobjc-arc -Wall -ICommon
