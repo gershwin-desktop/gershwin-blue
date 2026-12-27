@@ -338,7 +338,9 @@ static void Write(NSString *folder, NSString *name, NSString *text)
     @"[Printer]\nbPrinterConnected = FALSE\nszPrintToFileName = %@\n"
     @"[System]\nnMachineType = %d\nbColor = %@\nbTurbo = %@\n"
     @"bNBIC = %@\nnSCSI = %@\nnRTC = %@\nnCpuLevel = %d\nnCpuFreq = %d\n"
-    @"bCompatibleCpu = TRUE\nbRealtime = FALSE\nnDSPType = 2\n"
+    /* Realtime is Previous's "variable speed": programs run as fast as the
+       host can, not held to the machine's clock. */
+    @"bCompatibleCpu = TRUE\nbRealtime = TRUE\nnDSPType = 2\n"
     @"bDSPMemoryExpansion = %@\nn_FPUType = %d\nbCompatibleFPU = TRUE\n"
     @"bMMU = TRUE\n"
     @"[Dimension]\nbEnabled0 = FALSE\nbEnabled1 = FALSE\n"

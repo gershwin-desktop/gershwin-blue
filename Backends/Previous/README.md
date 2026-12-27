@@ -30,6 +30,8 @@ no opening of files or dropping them on the guest, and no disk and CD library.
   system's folders (`Common/BlueReach.h`), or the folder chosen in Preferences.
 - The guest's pointer follows yours over its window.
 - There is one mouse button.
+- The guest runs at variable speed: its programs are as fast as your computer
+  allows, not held to the NeXT's clock. The kernel still runs at that clock.
 - Blue asks before it downloads a ROM and a disk for the chosen system. The
   disks are 1 to 2 GB once unpacked, and what the guest writes stays in them.
 
