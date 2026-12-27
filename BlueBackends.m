@@ -91,7 +91,8 @@ NSArray *BlueStartupSystems(void)
         {
           /* A bare number is a version of the Mac's system. */
           NSString *title = [system intValue] == 0 ? system
-            : [([system hasPrefix: @"7.5"] ? @"System " : @"Mac OS ")
+            : [([system compare: @"7.6" options: NSNumericSearch]
+                 == NSOrderedAscending ? @"System " : @"Mac OS ")
                 stringByAppendingString: system];
           NSMutableDictionary *entry = [NSMutableDictionary
             dictionaryWithObjectsAndKeys: title, @"title", name, @"backend",

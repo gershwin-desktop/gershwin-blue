@@ -16,16 +16,67 @@
   @"infinite-mac/176bc6cf402a937a32606e3d37883fcfe68fde34/"
 static NSString * const RomURL = INFINITE_MAC @"src/Data/Quadra-650.rom";
 
+/* Where the zipped disks are. */
+static NSString * const Releases = @"https://github.com/mihaip/infinite-mac/"
+  @"releases/download/mac-os-disk-images-2025-11-30/";
+
 /* The systems on offer, the default first.  "file" is the disk's name in the
-   backend's folder. */
-static const struct { NSString *name, *file, *path, *sha256; int size; }
-Systems[] = {
-  { @"7.5.5", @"Mac OS.dsk", @"Images/System%207.5.5%20HD.dsk",
+   backend's folder; "member" is empty when the download is the disk itself;
+   "model" is the Mac to be: a Quadra 900 (14), or for systems older than
+   that one a IIci (5). */
+static const struct
+{
+  NSString *name, *file, *path, *member, *sha256;
+  int size, model;
+} Systems[] = {
+  { @"7.5.5", @"Mac OS.dsk",
+    @"Images/System%207.5.5%20HD.dsk", @"",
     @"dff9fd33ff50b7d748fb6a5aab68c9ed67e9796c4714187726b63596a2445c26",
-    83886080 },
-  { @"7.5.3", @"System 7.5.3.dsk", @"Images/System%207.5.3%20HD.dsk",
+    83886080, 14 },
+  { @"8.1", @"Mac OS 8.1.dsk",
+    @"Mac.OS.8.1.HD.dsk.zip", @"Mac OS 8.1 HD.dsk",
+    @"ba864f109fb735b1bb660c97d496db8e3bea1fc08ee2b9d7c451e6f554b31f34",
+    20783891, 14 },
+  { @"8.0", @"Mac OS 8.0.dsk",
+    @"Mac.OS.8.0.HD.dsk.zip", @"Mac OS 8.0 HD.dsk",
+    @"ff88d13fee6542bcda275eb13a0e95fdca83eaf8c0b7af435fccbf4c4b6f66a8",
+    21849059, 14 },
+  { @"7.6.1", @"Mac OS 7.6.1.dsk",
+    @"Mac.OS.7.6.1.HD.dsk.zip", @"Mac OS 7.6.1 HD.dsk",
+    @"27b532900d3466331ec0f5b5264d34369dfbe5aceb7c8acf80b17934ce41665e",
+    25070136, 14 },
+  { @"7.6", @"Mac OS 7.6.dsk",
+    @"Mac.OS.7.6.HD.dsk.zip", @"Mac OS 7.6 HD.dsk",
+    @"4d2f89fc21481f869d5641eb7bd8b1ebd0703167cc79478b8f40899cfff4bc3d",
+    17909800, 14 },
+  { @"7.5.3", @"System 7.5.3.dsk",
+    @"Images/System%207.5.3%20HD.dsk", @"",
     @"9959e69bf8cc0b290fb1c82c923173beaa7ad4cba97a481eb4f9405e5e2b3371",
-    104857600 },
+    104857600, 14 },
+  { @"7.5.1", @"System 7.5.1.dsk",
+    @"Images/System%207.5.1%20HD.dsk", @"",
+    @"5cf9dd874e0a94b744d6370947fb151439c82108de0feb99228e0df6bb94cd5f",
+    41943040, 14 },
+  { @"7.5", @"System 7.5.dsk",
+    @"Images/System%207.5%20HD.dsk", @"",
+    @"5ac252d7d785579d8423f1158f0abec16c10c73e0b80228d4aeed2237527371e",
+    41943040, 14 },
+  { @"7.1.1", @"System 7.1.1.dsk",
+    @"Images/System%207.1.1%20HD.dsk", @"",
+    @"76cb83883c8896e8ee38f3d3dad6cc647bdceb256a60f0bfe789f3bea8ec81da",
+    41943040, 5 },
+  { @"7.1", @"System 7.1.dsk",
+    @"Images/System%207.1%20HD.dsk", @"",
+    @"c448cd03f2098d0d58448e0c82d49f11cbedb9fb85b3aeac9cb6c9f5df5618ae",
+    41943040, 5 },
+  { @"7.0.1", @"System 7.0.1.dsk",
+    @"Images/System%207.0.1%20HD.dsk", @"",
+    @"b0132804ec4b7b06d2d6fa0190a6f6b979c0581c1c51b98af5bc813a2a9c3427",
+    41943040, 5 },
+  { @"7.0", @"System 7.0.dsk",
+    @"Images/System%207.0%20HD.dsk", @"",
+    @"691e76c73a88cd04ced93ec2c84661ca4d900581790e65188ce495f381b005b1",
+    41943040, 5 },
 };
 
 /* Mac key codes. */
@@ -82,15 +133,24 @@ enum { ReturnKey = 36, PowerKey = 127 };
 
 - (NSArray *) downloads
 {
+  BOOL zipped = [Systems[chosen].member length] > 0;
+  NSMutableDictionary *disk = [NSMutableDictionary dictionaryWithDictionary:
+    @{ @"file": Systems[chosen].file, @"what": @"disk",
+       @"url": [(zipped ? Releases : INFINITE_MAC)
+                 stringByAppendingString: Systems[chosen].path],
+       @"sha256": Systems[chosen].sha256,
+       @"size": @(Systems[chosen].size) }];
+
+  if (zipped)
+    {
+      [disk setObject: Systems[chosen].member forKey: @"member"];
+    }
   return @[
     @{ @"file": @"Mac OS ROM", @"what": @"68k Mac ROM", @"url": RomURL,
        @"sha256":
          @"05ad753fb594e656cf078023ec189e09e2a7655a780de993b75b8c51ed6b09ca",
        @"size": @1048576 },
-    @{ @"file": Systems[chosen].file, @"what": @"disk",
-       @"url": [INFINITE_MAC stringByAppendingString: Systems[chosen].path],
-       @"sha256": Systems[chosen].sha256,
-       @"size": @(Systems[chosen].size) } ];
+    disk ];
 }
 
 - (BOOL) readsMFS
@@ -110,10 +170,11 @@ enum { ReturnKey = 36, PowerKey = 127 };
 
 - (NSString *) downloadQuestion
 {
-  return [NSString stringWithFormat: @"It needs a 68k Mac ROM and a System %@ "
+  return [NSString stringWithFormat: @"It needs a 68k Mac ROM and a %@ %@ "
     @"disk, which are not on this computer. Blue can download them from "
-    @"Infinite Mac (about %d MB).", Systems[chosen].name,
-    Systems[chosen].size / 1000000 + 1];
+    @"Infinite Mac (about %d MB).", [Systems[chosen].name compare: @"7.6"
+      options: NSNumericSearch] == NSOrderedAscending ? @"System" : @"Mac OS",
+    Systems[chosen].name, Systems[chosen].size / 1000000 + 1];
 }
 
 - (NSString *) startInFolder: (NSString *)folder shared: (NSString *)shared
@@ -123,14 +184,24 @@ enum { ReturnKey = 36, PowerKey = 127 };
 
   [[NSFileManager defaultManager] createDirectoryAtPath: vm
     withIntermediateDirectories: YES attributes: nil error: NULL];
-  /* A Quadra 900 (model 14) with a 68040. */
+  /* 7.1 and 7.1.1 crash at startup when the screen's pixels need more than
+     512 KB at 256 colours, so theirs is smaller, of the same shape. */
+  if ([Systems[chosen].name hasPrefix: @"7.1"]
+      && screen.width * screen.height > 524288)
+    {
+      double k = sqrt(524288 / (screen.width * screen.height));
+
+      screen = NSMakeSize((int)(screen.width * k) & ~31,
+                          (int)(screen.height * k));
+    }
+  /* A 68040 with the ROM of a Quadra 650. */
   NSString *prefs = [NSString stringWithFormat:
     @"rom %@\ndisk %@\nextfs %@\nramsize 134217728\nscreen win/%d/%d\n"
-    @"modelid 14\ncpu 4\nfpu true\nether slirp\nnogui true\nnocdrom true\n"
+    @"modelid %d\ncpu 4\nfpu true\nether slirp\nnogui true\nnocdrom true\n"
     @"ignoresegv true\nidlewait true\n",
     [folder stringByAppendingPathComponent: @"Mac OS ROM"],
     [folder stringByAppendingPathComponent: Systems[chosen].file],
-    shared, (int)screen.width, (int)screen.height];
+    shared, (int)screen.width, (int)screen.height, Systems[chosen].model];
   for (NSString *drive in drives)
     {
       prefs = [prefs stringByAppendingFormat: @"disk %@\n", drive];
@@ -204,9 +275,66 @@ enum { ReturnKey = 36, PowerKey = 127 };
   [self tap: ReturnKey];
 }
 
+/* Systems before 7.5 do not answer the power key here, so Shut Down, the last
+   item of the Finder's Special menu, is chosen with the mouse.  NO for later
+   systems, or when the program in front has no such menu. */
+- (BOOL) chooseShutDown
+{
+  if ([Systems[chosen].name compare: @"7.5" options: NSNumericSearch]
+        != NSOrderedAscending)
+    {
+      return NO;
+    }
+
+  uint32_t handle = [self read: 0x0a1c length: 4] & 0x7fffffff;
+  uint32_t list = [self read: handle length: 4] & 0x7fffffff;
+  unsigned last = [self read: list length: 2];
+
+  for (unsigned at = 6; list != 0 && at <= last && at <= 6 * 32; at += 6)
+    {
+      handle = [self read: list + at length: 4] & 0x7fffffff;
+      uint32_t menu = [self read: handle length: 4] & 0x7fffffff;
+      char name[8] = { 0 };
+
+      if (!emu->Peek(menu + 14, name, sizeof(name))
+          || memcmp(name, "\007Special", 8) != 0)
+        {
+          continue;
+        }
+      int left = [self read: list + at + 4 length: 2];
+
+      emu->MouseMove(left + 10, 10);
+      [NSThread sleepForTimeInterval: 0.2];
+      emu->MouseButton(1);
+      [NSThread sleepForTimeInterval: 0.5];
+      /* Its height is only known once it has been drawn. */
+      int height = [self read: menu + 4 length: 2];
+
+      if (height > 400)
+        {
+          height = 0;
+        }
+      /* The menu hangs below the 20 pixel menu bar. */
+      for (int y = 28; y < 20 + height - 8; y += 16)
+        {
+          emu->MouseMove(left + 20, y);
+          [NSThread sleepForTimeInterval: 0.05];
+        }
+      emu->MouseMove(left + 20, 20 + height - 8);
+      [NSThread sleepForTimeInterval: 0.3];
+      emu->MouseButton(0);
+      return YES;
+    }
+  return NO;
+}
+
 - (void) askToShutDown
 {
   emu->SetPaused(0);
+  if ([self chooseShutDown])
+    {
+      return;
+    }
   /* The power key brings up the shut down dialog, Return confirms it. */
   [self tap: PowerKey];
   [self performSelector: @selector(pressReturn) withObject: nil
@@ -221,10 +349,13 @@ enum { ReturnKey = 36, PowerKey = 127 };
       return;
     }
   emu->SetPaused(0);
-  /* The power key brings up the shut down dialog. */
-  [self tap: PowerKey];
-  [NSThread sleepForTimeInterval: 2.0];
-  [self tap: ReturnKey];
+  if (![self chooseShutDown])
+    {
+      /* The power key brings up the shut down dialog. */
+      [self tap: PowerKey];
+      [NSThread sleepForTimeInterval: 2.0];
+      [self tap: ReturnKey];
+    }
   for (int i = 0; i < 200 && emu->Running(); i++)
     {
       [NSThread sleepForTimeInterval: 0.1];

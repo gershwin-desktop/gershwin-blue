@@ -17,7 +17,65 @@
 #define INFINITE_MAC @"https://raw.githubusercontent.com/mihaip/" \
   @"infinite-mac/176bc6cf402a937a32606e3d37883fcfe68fde34/"
 static NSString * const RomURL = INFINITE_MAC @"src/Data/Mac-Plus.rom";
-static NSString * const DiskURL = INFINITE_MAC @"Images/System%206.0.8%20HD.dsk";
+
+/* The systems on offer, the default first. */
+static const struct { NSString *name, *path, *sha256; int size; }
+Systems[] = {
+  { @"6.0.8", @"Images/System%206.0.8%20HD.dsk",
+    @"c8087de9c410360625ed1d3ca6f9f3b019af6ab469f422cf6a127fed84f0324e",
+    31457280 },
+  { @"6.0.7", @"Images/System%206.0.7%20HD.dsk",
+    @"4a0c33fcf15e81fa20c831bb94d195b4a88e72bddb4ff015a8ea0b9518d07a2a",
+    10485760 },
+  { @"6.0.5", @"Images/System%206.0.5%20HD.dsk",
+    @"8f788b630025a5e5839a3dffa0a7a8563c17e34824db720fbb07f8dd5e5f9c12",
+    10485760 },
+  { @"6.0.4", @"Images/System%206.0.4%20HD.dsk",
+    @"cce9816fc2b31f05f9c27730c4d878f8a3fb49c3a95ee2c9a11ca938cc38c3de",
+    10485760 },
+  { @"6.0.3", @"Images/System%206.0.3%20HD.dsk",
+    @"a65796a9e6bf5cb5b0020d592b6832d9beba28171b9558e2fbc88bbf3535a553",
+    10485760 },
+  { @"6.0.2", @"Images/System%206.0.2%20HD.dsk",
+    @"271cd107b7b152bdf28a4ee401b817b1ccbfd11fa73bba313bf849df04a0da31",
+    10485760 },
+  { @"6.0", @"Images/System%206.0%20HD.dsk",
+    @"9d64d6408439d0db0b28dc00ae76ec163a1043468259c769d893896d14a30e5b",
+    10485760 },
+  { @"5.1", @"Images/System%205.1%20HD.dsk",
+    @"267f8ec2fc7051aa76b51a4dc2fb65707160892b8359806935e66827e3aa6070",
+    5242880 },
+  { @"5.0", @"Images/System%205.0%20HD.dsk",
+    @"649802032cddb44c6160872e6b7f9601281caa1d1668170834d61788cf90d10d",
+    5242880 },
+  { @"4.1", @"Images/System%204.1.dsk",
+    @"3e9376b95aa556b62ad736caeba1e6d3e3835e02e80862aeef8dc8c10c878214",
+    1572864 },
+  { @"4.0", @"Images/System%204.0.dsk",
+    @"dfecdb9ed68c768bc3b817044a760157d60f2e9a84b96c435de2d6129af62aa8",
+    1572864 },
+  { @"3.3", @"Images/System%203.3.dsk",
+    @"8fdc677cc9f24bab3eff8b2707544c2487b47235326cfc2df82c7642badb145f",
+    819200 },
+  { @"3.2", @"Images/System%203.2.dsk",
+    @"33df10b319a5b0bd72300b5fd612e44e90487d74ac03c8ff1878920edc830c02",
+    819200 },
+  { @"3.0", @"Images/System%203.0.dsk",
+    @"d8d01ba7462fc2171e8165cb18ea4c6137e67840e543d6884b742ea49608461a",
+    819200 },
+  { @"2.1", @"Images/System%202.1.dsk",
+    @"4f3e63ad7ddee97cba6a7bccca72a207534581153fe78df0e6411c4bed85d600",
+    819200 },
+  { @"2.0", @"Images/System%202.0.dsk",
+    @"0655aa5ac47a8bb750af162b5feeb5e336ec11a2f435b7f40f49bcfa079aa680",
+    409600 },
+  { @"1.1", @"Images/System%201.1.dsk",
+    @"1e098bcb46d58bd35821afe0c5aebc2ae3f8394e6f7a20bf0409c838fd1d3386",
+    409600 },
+  { @"1.0", @"Images/System%201.0.dsk",
+    @"c0ca4d4540acdd6d2870bd1f8da452068c551b7ac137fdc807223bd77748959f",
+    419284 },
+};
 
 /* Mac key codes. */
 enum { CommandKey = 55, QKey = 12, OKey = 31 };
@@ -35,6 +93,7 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
   BlueQuiet screenQuiet;
   BOOL up;
   NSString *volume;             /* the shared folder as a disk */
+  int chosen;
 }
 
 - (instancetype) init
@@ -56,6 +115,38 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
   return emu;
 }
 
+- (NSArray *) systems
+{
+  NSMutableArray *names = [NSMutableArray array];
+
+  for (unsigned i = 0; i < sizeof(Systems) / sizeof(Systems[0]); i++)
+    {
+      [names addObject: Systems[i].name];
+    }
+  return names;
+}
+
+- (void) useSystem: (NSString *)system
+{
+  NSUInteger i = [[self systems] indexOfObject: system];
+
+  chosen = i == NSNotFound ? 0 : (int)i;
+}
+
+/* The chosen system's disk, in the backend's folder. */
+- (NSString *) disk
+{
+  return [NSString stringWithFormat: @"System %@.dsk", Systems[chosen].name];
+}
+
+/* Systems before 2.1 came out before the file system with folders, and their
+   Finder knows nothing of shared or library disks. */
+- (BOOL) early
+{
+  return [Systems[chosen].name compare: @"2.1" options: NSNumericSearch]
+    == NSOrderedAscending;
+}
+
 - (NSArray *) downloads
 {
   return @[
@@ -63,17 +154,18 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
        @"sha256":
          @"dd908e2b65772a6b1f0c859c24e9a0d3dcde17b1c6a24f4abd8955846d7895e7",
        @"size": @131072 },
-    @{ @"file": @"System 6.0.8.dsk", @"what": @"System 6 disk", @"url": DiskURL,
-       @"sha256":
-         @"c8087de9c410360625ed1d3ca6f9f3b019af6ab469f422cf6a127fed84f0324e",
-       @"size": @31457280 } ];
+    @{ @"file": [self disk], @"what": @"disk",
+       @"url": [INFINITE_MAC stringByAppendingString: Systems[chosen].path],
+       @"sha256": Systems[chosen].sha256,
+       @"size": @(Systems[chosen].size) } ];
 }
 
 - (NSString *) downloadQuestion
 {
-  return @"It needs a Mac Plus ROM and a System 6 disk, which are not on "
-    @"this computer. Blue can download them from Infinite Mac "
-    @"(about 30 MB).";
+  return [NSString stringWithFormat: @"It needs a Mac Plus ROM and a System "
+    @"%@ disk, which are not on this computer. Blue can download them from "
+    @"Infinite Mac (about %d MB).", Systems[chosen].name,
+    Systems[chosen].size / 1000000 + 1];
 }
 
 - (BOOL) readsMFS
@@ -83,7 +175,7 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
 
 - (BOOL) hasDrives
 {
-  return YES;
+  return ![self early];
 }
 
 /* The full one is too much for System 6: its Finder reads every folder of a
@@ -104,28 +196,35 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
     @"rom %@\nscreen %d %d\ndisk %@\n",
     [folder stringByAppendingPathComponent: @"Mac Plus ROM"],
     (int)screen.width, (int)screen.height,
-    [folder stringByAppendingPathComponent: @"System 6.0.8.dsk"]];
+    [folder stringByAppendingPathComponent: [self disk]]];
   /* This Mac cannot see a folder of this computer, so it gets what is in the
      shared one as a second disk.  What a run that did not end well left on it
      is brought back first. */
   volume = [folder stringByAppendingPathComponent: @"Shared.hfs"];
   [self bringBack];
-  char name[BlueMacNameSize];
-  BlueMacName([[shared lastPathComponent] fileSystemRepresentation], name);
-  int left = BlueSharedVolumeCreate([shared fileSystemRepresentation],
-    [volume fileSystemRepresentation], name, 64 << 20);
-  if (left < 0)
+  if ([self early])
     {
-      NSLog(@"Blue: %@ could not be shared with the guest", shared);
+      volume = nil;
     }
   else
     {
-      if (left > 0)
+      char name[BlueMacNameSize];
+      BlueMacName([[shared lastPathComponent] fileSystemRepresentation], name);
+      int left = BlueSharedVolumeCreate([shared fileSystemRepresentation],
+        [volume fileSystemRepresentation], name, 64 << 20);
+      if (left < 0)
         {
-          NSLog(@"Blue: %d items of %@ are not shared with the guest",
-                left, shared);
+          NSLog(@"Blue: %@ could not be shared with the guest", shared);
         }
-      prefs = [prefs stringByAppendingFormat: @"shared %@\n", volume];
+      else
+        {
+          if (left > 0)
+            {
+              NSLog(@"Blue: %d items of %@ are not shared with the guest",
+                    left, shared);
+            }
+          prefs = [prefs stringByAppendingFormat: @"shared %@\n", volume];
+        }
     }
   for (NSString *drive in drives)
     {
@@ -215,6 +314,34 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
   emu->Key(CommandKey, 0);
 }
 
+- (void) doubleClickAtX: (int)x y: (int)y
+{
+  emu->MouseMove(x, y);
+  [NSThread sleepForTimeInterval: 0.2];
+  for (int i = 0; i < 2; i++)
+    {
+      emu->MouseButton(1);
+      [NSThread sleepForTimeInterval: 0.06];
+      emu->MouseButton(0);
+      [NSThread sleepForTimeInterval: 0.1];
+    }
+}
+
+/* The first Finders do not take Command-O for it.  System 1 puts the startup
+   disk's icon where a 512 pixel wide screen has its right edge, System 2 at
+   the screen's own. */
+- (void) openFirstDisk
+{
+  int width = 512, height = 0;
+
+  emu->Lock();
+  emu->Screen(&width, &height);
+  emu->Unlock();
+  [self doubleClickAtX: [Systems[chosen].name hasPrefix: @"1."]
+                          ? 472 : width - 40
+                     y: 40];
+}
+
 - (BOOL) booted
 {
   if (finderSince == nil)
@@ -244,7 +371,11 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
       emu->Lock();
       int shown = emu->Windows(&window, 1);
       emu->Unlock();
-      if (shown == 0)
+      if (shown == 0 && [self early])
+        {
+          [self openFirstDisk];
+        }
+      else if (shown == 0)
         {
           [self command: OKey];
         }
@@ -274,7 +405,11 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
 {
   int left = 0, height = 0;
 
-  if (!emu->Running() || !up)
+  /* The first Finders have no Shut Down, and what is last in their Special
+     menu is not something to choose unasked. */
+  if (!emu->Running() || !up
+      || [Systems[chosen].name compare: @"2.0" options: NSNumericSearch]
+           == NSOrderedAscending)
     {
       return;
     }
@@ -300,7 +435,12 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
       [self wait: 0.3];
       emu->MouseButton(0);
     }
-  for (int i = 0; i < 200 && emu->Running(); i++)
+  /* Systems before 4 start again instead of letting go of their disk: give
+     them time to write what they hold, then leave. */
+  int tries = [Systems[chosen].name compare: @"4.0" options: NSNumericSearch]
+    == NSOrderedAscending ? 40 : 200;
+
+  for (int i = 0; i < tries && emu->Running(); i++)
     {
       [self wait: 0.1];
     }

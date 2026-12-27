@@ -28,17 +28,21 @@ build both, make that line `BACKENDS ?= SheepRazor BasiliskII`.
 | SheepRazor | PowerPC | [SheepRazor](https://github.com/ibraud/SheepRazor) |
 | BasiliskII | 68k | [Basilisk II](https://github.com/kanjitalk755/macemu) |
 | Previous | 68030 and 68040 workstations | [Previous](https://sourceforge.net/projects/previous/) |
-| MiniVMac | 68000, System 6 | [Mini vMac](https://github.com/mihaip/minivmac) |
+| MiniVMac | 68000, System 6 and older | [Mini vMac](https://github.com/mihaip/minivmac) |
 | DingusPPC | PowerPC, a whole G3 computer | [DingusPPC](https://github.com/dingusdev/dingusppc) |
 | Executor2000 | 68k, without a ROM or disk | [Executor 2000](https://github.com/autc04/executor) |
 
 SheepRazor starts 9.0.4, 9.0, 8.6, 8.5, 7.5.5 or 7.5.3, DingusPPC 9.2.2 to
-8.5 and Basilisk II 7.5.5 or 7.5.3, chosen in Preferences and used from the next
+8.5, Basilisk II 8.1 down to 7.0 and Mini vMac 6.0.8 down to 1.0, chosen in
+Preferences and used from the next
 start. Where more than one built backend starts a system, **Runs on** there
 chooses which. Each is downloaded when first chosen and has a disk
 of its own.
 
-MiniVMac starts System 6 in black and white, the oldest the environment goes.
+MiniVMac starts System 1.0 to 6.0.8 in black and white. Before 2.1 there is no
+shared disk and no library, and before 2.0 no Shut Down, so quit programs
+yourself first. 7.1 and 7.1.1 get a smaller screen than the others.
+
 Its windows and menus are separate as with the others, but it cannot open files
 from outside, has no network, and the clipboard goes one way, out of the
 environment. It gets a copy of `~/Shared` as a disk called "Shared", which
