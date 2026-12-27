@@ -6,6 +6,7 @@
 
 #import "BlueOverlayMenuBar.h"
 #import "BlueGuest.h"
+#import "BlueGuestMenus.h"
 #import "BlueBackends.h"
 #import "BlueKeyboard.h"
 
@@ -387,7 +388,7 @@ static void Cover(NSWindow *window, BOOL cover)
   unsigned barHeight = BlueGuestRead(0x0baa, 2);
   uint32_t save = BlueGuestRead(BlueGuestRead(0x0b5c, 4) & 0x7fffffff, 4) & 0x7fffffff;
   /* The offset of the deepest open menu's 28-byte entry; 0 with none open. */
-  unsigned open = save != 0 ? BlueGuestRead(save, 2) : 0;
+  unsigned open = save != 0 && !BlueGuestOldMenus() ? BlueGuestRead(save, 2) : 0;
   int shown = 0;
 
   if (open || buttonDown)
@@ -411,6 +412,15 @@ static void Cover(NSWindow *window, BOOL cover)
   [self show: NSMakeRect(0, 0, width, barHeight ?: 20) in: bar];
   [self showBack: barHeight ?: 20];
   [self cover: YES];
+  if (BlueGuestOldMenus())
+    {
+      NSRect r = buttonDown ? BlueGuestOldOpenMenu() : NSZeroRect;
+
+      if (!NSIsEmptyRect(r))
+        {
+          [self show: r in: drops[shown++]];
+        }
+    }
   /* Each open menu's rectangle starts its entry. */
   for (unsigned off = 28; off <= open && shown < LEVELS; off += 28)
     {

@@ -39,3 +39,10 @@ void BlueGuestRefreshMenus(void);
  * that menu and one for each submenu on the way.
  */
 BOOL BlueGuestChooseItem(int left, NSArray *path);
+
+/* Before System 4.1: no record of open menus is kept. */
+BOOL BlueGuestOldMenus(void);
+
+/* Then where the open menu is on the Mac's screen; NSZeroRect with none.  Only
+   meaningful while the button is down. */
+NSRect BlueGuestOldOpenMenu(void);
