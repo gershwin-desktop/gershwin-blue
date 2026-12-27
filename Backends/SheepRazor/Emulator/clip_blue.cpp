@@ -526,6 +526,9 @@ static void put_waiting_items(const M68kRegisters *regs)
 
 	const uint32 none[] = { 0 };
 	putting = true;
+	/* A scrap written out to disk has no zone to measure and refuses pictures. */
+	if (ReadMacInt32(0x964) == 0)				// ScrapHandle
+		toolbox(regs, 0xa9fb, 4, "4", none);	// LoadScrap
 	toolbox(regs, 0xa9fc, 4, "4", none);		// ZeroScrap
 	putting = false;
 	held.clear();
