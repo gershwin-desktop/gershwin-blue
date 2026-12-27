@@ -37,6 +37,11 @@ static const unsigned int Rate = 44100;
 static const int Channels = 2;
 static const int BlockFrames = 1024;
 static const snd_pcm_uframes_t BufferFrames = 6 * BlockFrames;
+/* What is queued before the device starts, at first and again after it has
+   run dry.  A device starts with the first frames by default, and the guest
+   gives its blocks little faster than they are played: it then runs dry
+   between every two, which is heard as choppy sound. */
+static const snd_pcm_uframes_t StartFrames = 4 * BlockFrames;
 
 static snd_pcm_t *pcm = NULL;
 static pthread_t thread;
@@ -84,7 +89,26 @@ static bool open_device(bool complain)
 		    && rate != Rate)
 			err = -EINVAL;
 		if (err >= 0)
+			err = snd_pcm_hw_params_get_period_size(hw, &period, NULL);
+		if (err >= 0)
+			err = snd_pcm_hw_params_get_buffer_size(hw, &buffer);
+		if (err >= 0) {
+			/* The device may have given less room than was asked. */
+			snd_pcm_uframes_t start = StartFrames;
+			snd_pcm_sw_params_t *sw;
+
+			if (start + period > buffer)
+				start = buffer > period ? buffer - period : 1;
+			snd_pcm_sw_params_alloca(&sw);
+			if ((err = snd_pcm_sw_params_current(pcm, sw)) >= 0
+			    && (err = snd_pcm_sw_params_set_start_threshold(pcm, sw, start)) >= 0)
+				err = snd_pcm_sw_params(pcm, sw);
+		}
+		if (err >= 0) {
+			fprintf(stderr, "Audio: period %lu, buffer %lu frames\n",
+			        (unsigned long)period, (unsigned long)buffer);
 			return true;
+		}
 		snd_pcm_close(pcm);
 		pcm = NULL;
 	}
@@ -125,8 +149,14 @@ static bool play(int frames)
 		if (n >= 0) {
 			p += n * Channels;
 			frames -= n;
-		} else if (n != -EAGAIN && snd_pcm_recover(pcm, n, 1) < 0)
-			return false;
+		} else if (n != -EAGAIN) {
+			/* Told in the log, more rarely the longer it goes on. */
+			static unsigned long dry;
+			if (n == -EPIPE && (++dry & (dry - 1)) == 0)
+				fprintf(stderr, "Audio: the device ran dry (%lu times)\n", dry);
+			if (snd_pcm_recover(pcm, n, 1) < 0)
+				return false;
+		}
 		if (frames > 0) {
 			if (now_usec() > giveUp)
 				return false;
