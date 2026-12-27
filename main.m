@@ -434,11 +434,18 @@ static BOOL ShiftHeld(void)
   return [self wholeScreen] && ![screenWindow isVisible];
 }
 
+/* Start times differ between emulators and between their systems. */
+- (NSString *) bootTimeKey
+{
+  return [NSString stringWithFormat: @"%@-%@-%@", BlueBootTimeDefault,
+                   [backend name], loadedSystem ?: @""];
+}
+
 - (void) bootTick: (NSTimer *)tick
 {
   NSTimeInterval seconds = -[bootStart timeIntervalSinceNow];
   double usual = [[NSUserDefaults standardUserDefaults]
-                   doubleForKey: BlueBootTimeDefault] ?: 60;
+                   doubleForKey: [self bootTimeKey]];
 
   if (told)
     {
@@ -452,12 +459,20 @@ static BOOL ShiftHeld(void)
       [self recover: YES];
       return;
     }
-  [startup show: @"Starting the Blue Environment..." fraction: MIN(seconds / usual, 0.95)];
-  if ([backend booted])
+  BOOL booted = [backend booted];
+
+  /* A bar that fills only when the last start of this very system says how
+     long it takes; once that has passed, it is not known any more. */
+  [startup show: @"Starting the Blue Environment..."
+       fraction: booted ? 1.0
+                 : usual > 0 && seconds < usual * 1.1 ? MIN(seconds / usual, 0.95)
+                 : -1];
+  if (booted)
     {
+      NSLog(@"Blue: desktop after %.1f seconds", seconds);
       [tick invalidate];
       [[NSUserDefaults standardUserDefaults] setDouble: seconds
-                                                forKey: BlueBootTimeDefault];
+                                                forKey: [self bootTimeKey]];
       [self started];
       [NSTimer scheduledTimerWithTimeInterval: 0.3 target: self
         selector: @selector(watchTick:) userInfo: nil repeats: YES];

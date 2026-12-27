@@ -7,6 +7,7 @@
 /* The backend for the oldest 68k systems, around Mini vMac as a Mac Plus. */
 
 #import "BlueBackend.h"
+#import "BlueQuiet.h"
 
 #include <string.h>
 #include "BlueMacName.h"
@@ -31,6 +32,7 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
 {
   const BlueEmuAPI *emu;
   NSDate *finderSince;
+  BlueQuiet screenQuiet;
   BOOL up;
   NSString *volume;             /* the shared folder as a disk */
 }
@@ -227,7 +229,11 @@ enum { CurApName = 0x0910, MenuList = 0x0a1c };
           finderSince = [NSDate date];
         }
     }
-  if (!up && finderSince != nil && -[finderSince timeIntervalSinceNow] > 3)
+  NSTimeInterval quiet = BlueScreenQuiet(emu, &screenQuiet);
+  NSTimeInterval finder = finderSince != nil
+    ? -[finderSince timeIntervalSinceNow] : 0;
+
+  if (!up && ((finder >= 1 && quiet >= 1) || finder > 3))
     {
       up = YES;
       /* The desktop and its icons are not shown, so with no window there is

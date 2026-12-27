@@ -7,6 +7,7 @@
 /* The backend for 68k guests, around the Basilisk II emulator. */
 
 #import "BlueBackend.h"
+#import "BlueQuiet.h"
 
 #include <string.h>
 
@@ -37,6 +38,7 @@ enum { ReturnKey = 36, PowerKey = 127 };
 {
   const BlueEmuAPI *emu;
   NSDate *finderSince;
+  BlueQuiet screenQuiet;
   BOOL up;
   int chosen;
 }
@@ -180,7 +182,13 @@ enum { ReturnKey = 36, PowerKey = 127 };
           finderSince = [NSDate date];
         }
     }
-  up = finderSince != nil && -[finderSince timeIntervalSinceNow] > 8;
+  /* The desktop is drawn once the screen then holds still; something that
+     keeps moving there must not hold Blue back for good. */
+  NSTimeInterval quiet = BlueScreenQuiet(emu, &screenQuiet);
+  NSTimeInterval finder = finderSince != nil
+    ? -[finderSince timeIntervalSinceNow] : 0;
+
+  up = (finder >= 1 && quiet >= 1) || finder > 8;
   return up;
 }
 

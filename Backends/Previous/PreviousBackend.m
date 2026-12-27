@@ -7,6 +7,7 @@
 /* The backend for NeXT computers, around the Previous emulator. */
 
 #import "BlueBackend.h"
+#import "BlueQuiet.h"
 
 /* Where Infinite Mac keeps them, pinned to what Blue was tried with. */
 static NSString * const RomFolder = @"https://raw.githubusercontent.com/mihaip/"
@@ -35,6 +36,7 @@ typedef struct
 {
   const BlueEmuAPI *emu;
   NSString *system;
+  BlueQuiet screenQuiet;
 }
 
 - (instancetype) init
@@ -276,10 +278,42 @@ typedef struct
   return YES;
 }
 
-/* The screen is worth seeing from the start: it shows the machine booting. */
+/* Whether something is drawn in the top corner of the screen on that side,
+   which stays one plain colour for as long as the machine is starting. */
+- (BOOL) drawnAt: (BOOL)right
+{
+  enum { Tile = 64 };
+  int width = 0, height = 0, other = 0;
+
+  emu->Lock();
+  const uint32_t *screen = emu->Screen(&width, &height);
+  if (screen != NULL && width > 4 * Tile && height > Tile)
+    {
+      uint32_t plain = screen[width * (Tile / 2) + width / 2];
+      int left = right ? width - Tile : 0;
+
+      for (int y = 0; y < Tile; y++)
+        {
+          for (int x = left; x < left + Tile; x++)
+            {
+              other += screen[width * y + x] != plain;
+            }
+        }
+    }
+  emu->Unlock();
+  return other > Tile * Tile / 8;
+}
+
+/* Once the workspace's menu and Dock are both there and drawn.  A screen that
+   has long held still without them is asking something, and has to be seen to
+   be answered; one release holds still for 45 seconds while it starts. */
 - (BOOL) booted
 {
-  return emu->Serial() > 0;
+  NSTimeInterval quiet = BlueScreenQuiet(emu, &screenQuiet);
+
+  return emu->Serial() > 0
+    && ((quiet >= 1.5 && [self drawnAt: NO] && [self drawnAt: YES])
+        || quiet >= 90);
 }
 
 - (void) tap: (int)key

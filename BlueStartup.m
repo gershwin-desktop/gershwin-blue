@@ -226,10 +226,31 @@ static NSTextField *Text(NSString *string)
   then();
 }
 
+- (void) setUnknown: (BOOL)unknown
+{
+  if ([bar isIndeterminate] == unknown)
+    {
+      return;
+    }
+  if (!unknown)
+    {
+      [bar stopAnimation: nil];
+    }
+  [bar setIndeterminate: unknown];
+  if (unknown)
+    {
+      [bar startAnimation: nil];
+    }
+}
+
 - (void) show: (NSString *)status fraction: (double)fraction
 {
   [label setStringValue: status];
-  [bar setDoubleValue: fraction];
+  [self setUnknown: fraction < 0];
+  if (fraction >= 0)
+    {
+      [bar setDoubleValue: fraction];
+    }
   if (![window isVisible])
     {
       [NSApp activateIgnoringOtherApps: YES];
@@ -239,6 +260,7 @@ static NSTextField *Text(NSString *string)
 
 - (void) close
 {
+  [bar stopAnimation: nil];
   [screen stop];
   [window close];
 }

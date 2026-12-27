@@ -9,6 +9,7 @@
 /* For memmem. */
 #define _GNU_SOURCE
 #import "BlueBackend.h"
+#import "BlueQuiet.h"
 
 #include <fcntl.h>
 #include <string.h>
@@ -137,6 +138,7 @@ static void TurnOnAppleTalk(NSString *folder, NSString *disk, NSString *nvram)
 {
   const BlueEmuAPI *emu;
   NSDate *finderSince;
+  BlueQuiet screenQuiet;
   BOOL up;
   System chosen;
 }
@@ -307,7 +309,13 @@ static void TurnOnAppleTalk(NSString *folder, NSString *disk, NSString *nvram)
           finderSince = [NSDate date];
         }
     }
-  up = finderSince != nil && -[finderSince timeIntervalSinceNow] > 5;
+  /* The desktop is drawn once the screen then holds still; something that
+     keeps moving there must not hold Blue back for good. */
+  NSTimeInterval quiet = BlueScreenQuiet(emu, &screenQuiet);
+  NSTimeInterval finder = finderSince != nil
+    ? -[finderSince timeIntervalSinceNow] : 0;
+
+  up = (finder >= 1 && quiet >= 1) || finder > 5;
   return up;
 }
 

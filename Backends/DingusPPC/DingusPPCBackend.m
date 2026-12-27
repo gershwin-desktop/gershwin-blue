@@ -8,6 +8,7 @@
    its screen as a whole. */
 
 #import "BlueBackend.h"
+#import "BlueQuiet.h"
 
 #include <string.h>
 #include "BlueMacName.h"
@@ -54,6 +55,7 @@ static const struct { int width, height; const char *name; } Monitors[] = {
   int chosen;
   NSString *volume;             /* the shared folder as a disk */
   NSDate *finderSince;          /* the Finder has had its menus */
+  BlueQuiet screenQuiet;
 }
 
 - (instancetype) init
@@ -281,7 +283,12 @@ static const struct { int width, height; const char *name; } Monitors[] = {
           finderSince = [NSDate date];
         }
     }
-  return finderSince != nil && -[finderSince timeIntervalSinceNow] > 5;
+  NSTimeInterval quiet = BlueScreenQuiet(emu, &screenQuiet);
+  NSTimeInterval finder = finderSince != nil
+    ? -[finderSince timeIntervalSinceNow] : 0;
+
+  /* As in SheepRazor: once the screen holds still the desktop is drawn. */
+  return (finder >= 1 && quiet >= 1) || finder > 5;
 }
 
 /* Mac OS has got as far as the Finder, which hears the power key. */
