@@ -106,7 +106,7 @@ Printing from a program in the environment goes to the computer's default
 printer. Where there is none, or with the `BluePrintToPDF` default set, it
 becomes a PDF in Documents. No printer needs setting up: Blue gives the
 environment one called "Gershwin Printer" by itself, over its first two starts
-(a small window appears briefly each time), so printing works from the third
+(a small window appears briefly each time), so printing works from the second
 start on. This needs the SheepRazor backend with system 9, and Ghostscript for
 the PDF.
 
