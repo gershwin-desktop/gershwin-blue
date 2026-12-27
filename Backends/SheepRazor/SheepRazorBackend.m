@@ -6,9 +6,15 @@
 
 /* The backend for PowerPC guests, around the SheepRazor emulator. */
 
+/* For memmem. */
+#define _GNU_SOURCE
 #import "BlueBackend.h"
 
+#include <fcntl.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 /* Where Infinite Mac keeps them, pinned to what Blue was tried with. */
 static NSString * const Sources = @"https://raw.githubusercontent.com/mihaip/"
@@ -55,6 +61,74 @@ static const System Systems[] = {
 
 /* Mac key codes. */
 enum { ReturnKey = 36, PowerKey = 127 };
+
+/* The disks of 8.5 to 9.0.4 have AppleTalk off, and their AppleTalk
+   settings are for another machine's Ethernet port, so that turning it on
+   falls back to the serial port.  Puts this machine's port in their place,
+   and switches AppleTalk on in the parameter memory.  Once for each disk
+   file; what the user chooses afterwards stays. */
+static void TurnOnAppleTalk(NSString *folder, NSString *disk, NSString *nvram)
+{
+  /* The settings' bytes before and after the port, which is between. */
+  static const uint8_t before[] = { 0, 0, 0, 8, 0, 1, 0, 0x44, 0, 0, 2, 0x4a };
+  static const uint8_t after[] = { 0, 3, 0, 0xc8 };
+  static const uint8_t port[] = { 5, 1, 0, 0 };
+  NSString *note = [disk stringByAppendingString: @".network"];
+  struct stat s;
+  int fd;
+
+  if (stat([disk fileSystemRepresentation], &s) != 0)
+    {
+      return;
+    }
+
+  NSString *file = [NSString stringWithFormat: @"%llu",
+                             (unsigned long long)s.st_ino];
+
+  if ([[NSString stringWithContentsOfFile: note
+                                 encoding: NSUTF8StringEncoding
+                                    error: NULL] isEqualToString: file]
+      || (fd = open([disk fileSystemRepresentation], O_RDWR)) < 0)
+    {
+      return;
+    }
+
+  uint8_t *map = mmap(NULL, s.st_size, PROT_READ | PROT_WRITE, MAP_SHARED,
+                      fd, 0);
+
+  close(fd);
+  if (map == MAP_FAILED)
+    {
+      return;
+    }
+  for (uint8_t *p = map, *end = map + s.st_size;
+       (p = memmem(p, end - p, before, sizeof(before))) != NULL; p++)
+    {
+      uint8_t *at = p + sizeof(before);
+
+      if (at + sizeof(port) + sizeof(after) <= end
+          && memcmp(at + sizeof(port), after, sizeof(after)) == 0)
+        {
+          memcpy(at, port, sizeof(port));
+        }
+    }
+  munmap(map, s.st_size);
+
+  /* Parameter memory from a start before this; a new one is made so. */
+  NSMutableData *memory = [NSMutableData dataWithContentsOfFile: nvram];
+
+  if ([memory length] > 0x13e3)
+    {
+      uint8_t *pram = [memory mutableBytes];
+
+      pram[0x1313] = 0x21;
+      pram[0x13e1] = 0x01;
+      pram[0x13e3] = 0x0a;
+      [memory writeToFile: nvram atomically: YES];
+    }
+  [file writeToFile: note atomically: YES
+           encoding: NSUTF8StringEncoding error: NULL];
+}
 
 @interface SheepRazorBackend : NSObject <BlueBackend>
 @end
@@ -189,6 +263,8 @@ enum { ReturnKey = 36, PowerKey = 127 };
     {
       return @"Blue could not write the emulator's settings.";
     }
+  TurnOnAppleTalk(folder, [folder stringByAppendingPathComponent: chosen.file],
+                  [vm stringByAppendingPathComponent: @"nvram"]);
   if (!emu->Start([vm fileSystemRepresentation]))
     {
       return @"The emulator could not be started.";

@@ -1,0 +1,89 @@
+Subject: [PATCH] Carry the guest's local network beside the NAT, and have it on
+
+diff --git a/BasiliskII/src/Unix/ether_unix.cpp b/BasiliskII/src/Unix/ether_unix.cpp
+index 5fb88d8..9fadd3a 100644
+--- a/BasiliskII/src/Unix/ether_unix.cpp
++++ b/BasiliskII/src/Unix/ether_unix.cpp
+@@ -88,6 +88,9 @@
+ 
+ #ifdef HAVE_SLIRP
+ #include "libslirp.h"
++#ifdef BLUE_LIBRARY
++#include "BlueAppleTalk.h"
++#endif
+ #include "ctl.h"
+ #endif
+ 
+@@ -152,6 +155,9 @@ static pthread_t slirp_thread;				// Slirp reception thread
+ static bool slirp_thread_active = false;	// Flag: Slirp reception threadinstalled
+ static int slirp_output_fd = -1;			// fd of slirp output pipe
+ static int slirp_input_fds[2] = { -1, -1 };	// fds of slirp input pipe
++#ifdef BLUE_LIBRARY
++static int appletalk_fd = -1;				// AppleTalk's way past the NAT
++#endif
+ #ifdef HAVE_SLIRP
+ static uint8 slirp_frame[2 + 1516];			// Frame from the slirp output pipe being read
+ static int slirp_frame_have = 0;			// Bytes of it read so far
+@@ -527,6 +533,9 @@ bool ether_init(void)
+ 		ether_addr[3] = 0x12;
+ 		ether_addr[4] = 0x34;
+ 		ether_addr[5] = 0x56;
++#ifdef BLUE_LIBRARY
++		appletalk_fd = BlueAppleTalkOpen(ether_addr);
++#endif
+ #endif
+ #ifdef HAVE_LIBVDEPLUG
+ 	} else if (net_if_type == NET_IF_VDE) {
+@@ -902,6 +911,10 @@ static int16 ether_do_write(uint32 arg)
+ #ifdef HAVE_SLIRP
+ 	if (net_if_type == NET_IF_SLIRP) {
+ 		const int slirp_input_fd = slirp_input_fds[1];
++#ifdef BLUE_LIBRARY
++		if (BlueAppleTalkSend(packet, len))
++			return noErr;
++#endif
+ 		write(slirp_input_fd, &len, sizeof(len));
+ 		write(slirp_input_fd, packet, len);
+ 		return noErr;
+@@ -1076,10 +1089,23 @@ void *slirp_receive_func(void *arg)
+ 		timeout = 10000;
+ #endif
+ 		tv.tv_sec = 0;
++#ifdef BLUE_LIBRARY
++		if (appletalk_fd >= 0) {
++			FD_SET(appletalk_fd, &rfds);
++			if (appletalk_fd > nfds)
++				nfds = appletalk_fd;
++		}
++#endif
+ 		tv.tv_usec = timeout;
+ 		if (select(nfds + 1, &rfds, &wfds, &xfds, &tv) >= 0)
+ 			slirp_select_poll(&rfds, &wfds, &xfds);
+ 
++#ifdef BLUE_LIBRARY
++		uint8 frame[1514];
++		for (int n; (n = BlueAppleTalkReceive(frame, sizeof(frame))) > 0; )
++			slirp_output(frame, n);
++#endif
++
+ #ifdef HAVE_PTHREAD_TESTCANCEL
+ 		// Explicit cancellation point if select() was not covered
+ 		// This seems to be the case on MacOS X 10.2
+diff --git a/SheepRazor/src/main.cpp b/SheepRazor/src/main.cpp
+index e55b9f5..8bada17 100755
+--- a/SheepRazor/src/main.cpp
++++ b/SheepRazor/src/main.cpp
+@@ -258,7 +258,13 @@ bool InitAll(const char *vmdir)
+ 		XPRAM[0x1310] = 0xa8;	// Standard PRAM values
+ 		XPRAM[0x1311] = 0x00;
+ 		XPRAM[0x1312] = 0x00;
++		#ifdef BLUE_LIBRARY
++		XPRAM[0x1313] = 0x21;	// AppleTalk on
++		XPRAM[0x13e1] = 0x01;	// over Ethernet
++		XPRAM[0x13e3] = 0x0a;
++#else
+ 		XPRAM[0x1313] = 0x22;
++#endif
+ 		XPRAM[0x1314] = 0xcc;
+ 		XPRAM[0x1315] = 0x0a;
+ 		XPRAM[0x1316] = 0xcc;

@@ -198,6 +198,21 @@ If a patch no longer applies, the build names it. Apply the older patches to a
 scratch copy, redo that one change there, and save it again with
 `git format-patch`. Keep patches small and inside `#ifdef BLUE_LIBRARY`.
 
+## Networking
+
+With the SheepRazor backend the environment is online from its first start,
+through NAT: it gets its address by DHCP, and this computer is `10.0.2.2`.
+
+With systems 8.5 to 9.0.4 the classic local network, which file servers and
+games of that time used, is on as well. NAT does not carry its frames, so
+they go beside it, each in a UDP broadcast or datagram on port 6066 of the
+local network. Other computers running Blue, or Basilisk II with its
+`udptunnel` option, are on the same network; a firewall has to let that port
+in. No administrator rights are needed. Anyone on the local network can see
+what is shared this way, so give File Sharing a password. Printers and
+servers that are only on the wire are not reached: that needs raw Ethernet,
+which only an administrator can grant.
+
 ## Known problems
 
 - Quitting does not shut the environment down cleanly while one of its
