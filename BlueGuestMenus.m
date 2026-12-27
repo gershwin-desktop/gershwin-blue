@@ -133,7 +133,9 @@ static NSMutableDictionary *ParseMenu(NSData *d, NSDictionary *all, NSSet *outer
     ? @"Help" : MacString(p + 15, p[14]);
 
   return [@{ @"id": @(menuID), @"title": title,
-             @"enabled": @((flags & 1) != 0), @"items": items } mutableCopy];
+             @"enabled": @((flags & 1) != 0), @"items": items,
+             @"width": @((int16_t)((p[2] << 8) | p[3])),
+             @"height": @((int16_t)((p[4] << 8) | p[5])) } mutableCopy];
 }
 
 /* The name of the running process. */
@@ -268,6 +270,89 @@ NSArray *BlueGuestReadMenus(void)
   menus = handle ? ReadMenuList(handle) : nil;
   /* Not a list that has since been freed. */
   return [BlueGuestFrontName(menus) isEqualToString: front] ? menus : nil;
+}
+
+/*
+ * Before System 4.1 the Menu Manager keeps no record of the open menu (MenuSave
+ * holds -1) and reports no item in MenuDisable, so both are worked out: a title
+ * is shown black while its menu is open, and the menu hangs below it.
+ */
+BOOL BlueGuestOldMenus(void)
+{
+  return BlueGuestRead(MENU_SAVE, 4) == 0xffffffff;
+}
+
+static BOOL BlackPixel(int x, int y)
+{
+  NSBitmapImageRep *rep = BlueGuestCrop(NSMakeRect(x, y, 1, 1));
+  const uint8_t *p = [rep bitmapData];
+
+  return p != NULL && p[0] < 8 && p[1] < 8 && p[2] < 8;
+}
+
+/* Where the menu definition draws "menu", border and shadow included. */
+static NSRect OldMenuRect(NSDictionary *menu)
+{
+  int width = [[menu objectForKey: @"width"] intValue];
+  int height = [[menu objectForKey: @"height"] intValue];
+  int screenWidth = 0, screenHeight = 0, left;
+
+  blueEmu->Lock();
+  blueEmu->Screen(&screenWidth, &screenHeight);
+  blueEmu->Unlock();
+  left = MIN([[menu objectForKey: @"left"] intValue] - 1,
+             screenWidth - width - 3);
+  return NSMakeRect(left, 20, width + 3, height + 2);
+}
+
+NSRect BlueGuestOldOpenMenu(void)
+{
+  for (NSDictionary *menu in BlueGuestReadMenus())
+    {
+      if (BlackPixel([[menu objectForKey: @"left"] intValue], 2))
+        {
+          return OldMenuRect(menu);
+        }
+    }
+  return NSZeroRect;
+}
+
+static void WaitForMenusToClose(void);
+
+/* Old menus have no submenus, and their items are all of one height. */
+static BOOL ChooseOldItem(int left, NSArray *path)
+{
+  int menuID = [[[path firstObject] objectAtIndex: 0] intValue];
+  int item = [[[path firstObject] objectAtIndex: 1] intValue];
+  BOOL ok = NO;
+
+  for (NSDictionary *menu in BlueGuestReadMenus())
+    {
+      if ([[menu objectForKey: @"id"] intValue] == menuID
+          && item >= 1 && item <= (int)[[menu objectForKey: @"items"] count])
+        {
+          NSRect r = OldMenuRect(menu);
+          int each = [[menu objectForKey: @"height"] intValue]
+            / [[menu objectForKey: @"items"] count];
+          int y = 20 + (item - 1) * each + each / 2;
+
+          BlueGuestPress(left + 14, 10);
+          usleep(200000);
+          blueEmu->MouseMove(NSMinX(r) + 4, y);
+          usleep(200000);
+          /* Only an item that can be chosen turns black. */
+          ok = BlackPixel(NSMinX(r) + 4, y);
+          if (!ok)
+            {
+              blueEmu->MouseMove(1000, 700);
+              usleep(100000);
+            }
+          blueEmu->MouseButton(0);
+          WaitForMenusToClose();
+          break;
+        }
+    }
+  return ok;
 }
 
 static NSTimeInterval staleSince;
@@ -445,6 +530,10 @@ BOOL BlueGuestChooseItem(int left, NSArray *path)
   BOOL ok = [path count] > 0;
   int y = 0;
 
+  if (ok && BlueGuestOldMenus())
+    {
+      return ChooseOldItem(left, path);
+    }
   BlueGuestPress(left + 14, 10);
   for (unsigned depth = 0; ok && depth < [path count]; depth++)
     {
