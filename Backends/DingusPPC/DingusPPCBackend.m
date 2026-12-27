@@ -32,10 +32,11 @@ static const struct { const char *name, *sha256; int size; } Systems[] = {
     "2653032f568653bbdee0db030af66bb0ae31da697493b980bbfa1efc13b02763", 60231352 },
 };
 
-/* The monitors DingusPPC can pretend to have, largest first. */
+/* The monitors DingusPPC can pretend to have that know one size only, so
+   that Mac OS takes that one; largest first. */
 static const struct { int width, height; const char *name; } Monitors[] = {
-  { 1152, 870, "MacColor21in" }, { 1024, 768, "Multiscan17in" },
-  { 832, 624, "Multiscan15in" }, { 640, 480, "HiRes12-14in" },
+  { 1152, 870, "MacColor21in" }, { 1024, 768, "MacRGB19in" },
+  { 832, 624, "MacRGB16in" }, { 640, 480, "HiRes12-14in" },
 };
 
 @interface DingusPPCBackend : NSObject <BlueBackend>
@@ -46,6 +47,7 @@ static const struct { int width, height; const char *name; } Monitors[] = {
   const BlueEmuAPI *emu;
   int chosen;
   NSString *volume;             /* the shared folder as a disk */
+  NSDate *finderSince;          /* the Finder has had its menus */
 }
 
 - (instancetype) init
@@ -67,9 +69,13 @@ static const struct { int width, height; const char *name; } Monitors[] = {
   return emu;
 }
 
+/* Its windows are read from the guest's memory and shown one by one.  The
+   default DingusPPCWholeScreen shows the screen in one window instead, for a
+   guest whose windows cannot be read. */
 - (BOOL) showsWholeScreen
 {
-  return YES;
+  return [[NSUserDefaults standardUserDefaults]
+           boolForKey: @"DingusPPCWholeScreen"];
 }
 
 - (NSArray *) systems
@@ -203,10 +209,15 @@ static const struct { int width, height; const char *name; } Monitors[] = {
     }
 }
 
-/* The screen stays black while the machine tests itself; it is worth showing
-   once something is on it. */
+/* Mac OS has its Finder and menus.  Shown whole, the screen is worth showing
+   as soon as something is on it: it stays black while the machine tests
+   itself. */
 - (BOOL) booted
 {
+  if (![self showsWholeScreen])
+    {
+      return [self finderUp];
+    }
   BOOL shows = NO;
   int width, height;
 
@@ -218,6 +229,39 @@ static const struct { int width, height; const char *name; } Monitors[] = {
     }
   emu->Unlock();
   return shows;
+}
+
+- (uint32_t) read: (uint32_t)address length: (int)length
+{
+  uint8_t p[4] = { 0 };
+  uint32_t v = 0;
+
+  emu->Peek(address, p, length);
+  for (int i = 0; i < length; i++)
+    {
+      v = (v << 8) | p[i];
+    }
+  return v;
+}
+
+/* CurApName says "Finder" while Mac OS is still starting, so wait until it
+   has its menus, and a little longer. */
+- (BOOL) finderUp
+{
+  char name[8] = { 0 };
+
+  if (finderSince == nil && emu->Peek(0x910, name, sizeof(name))
+      && memcmp(name, "\006Finder", 7) == 0)
+    {
+      uint32_t list = [self read: 0x0a1c length: 4] & 0x7fffffff;
+      uint32_t menus = [self read: list length: 4] & 0x7fffffff;
+
+      if (menus != 0 && [self read: menus length: 2] != 0)
+        {
+          finderSince = [NSDate date];
+        }
+    }
+  return finderSince != nil && -[finderSince timeIntervalSinceNow] > 5;
 }
 
 /* Mac OS has got as far as the Finder, which hears the power key. */

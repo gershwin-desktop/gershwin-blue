@@ -14,6 +14,7 @@
 #include <cinttypes>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include <core/hostevents.h>
 
@@ -25,11 +26,34 @@ extern std::string blueDiskHeader;
 /* A further volume to go behind such a disk, as its second partition. */
 extern std::string blueDiskShared;
 
+/* The guest's RAM, which Mac OS maps to the same addresses as it has: 0 when
+   there is no machine yet. */
+bool BlueGuestRead(uint32_t address, void *out, uint32_t length);
+
+/* A window and what it looks like, w x h pixels. */
+struct BlueWindowPicture
+{
+    BlueEmuWindow info;
+    std::vector<uint32_t> pixels;
+    int w, h;
+};
+
+/* The windows on the screen "screen", front to back (windows_blue.cpp). */
+void BlueWindowsRead(const uint32_t *screen, int width, int height,
+                     std::vector<BlueWindowPicture> &out);
+void BlueWindowsForget(void);
+
+/* Starts and stops the doing of things inside the guest (guest_blue.cpp),
+   whose RAM is at "memory".  Stop returns once it is no longer used. */
+void BlueGuestStart(uint8_t *memory, uint32_t size);
+void BlueGuestStop(void);
+
 /* Called by the display, on the emulation thread. */
+void BlueCursorPublish(const uint32_t *pixels, int width, int height);
 void BlueFramePublish(const uint32_t *pixels, int width, int height);
 
 /* Called by the event manager, on the emulation thread: hands input to the
-   guest, keeps the copy of its low memory and waits while paused. */
+   guest, waits while paused. */
 void BlueInputPoll(const std::function<void(const KeyboardEvent &)> &keyboard,
                    const std::function<void(const MouseEvent &)> &mouse);
 

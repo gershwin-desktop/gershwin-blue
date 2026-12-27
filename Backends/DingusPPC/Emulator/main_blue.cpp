@@ -19,6 +19,7 @@
 #include <loguru.hpp>
 
 #include <atomic>
+#include <algorithm>
 #include <cstring>
 #include <deque>
 #include <fstream>
@@ -38,8 +39,13 @@
 std::string blueDiskHeader;
 std::string blueDiskShared;
 
-/* How much of the guest's low memory is kept for Blue to look at. */
-static const uint32_t LowMemory = 0x1000;
+/* How much RAM the machine has (rambank1_size in the settings). */
+static const uint32_t RamSize = 256 << 20;
+
+/* Where the guest's RAM is, once the machine is made.  Mac OS runs without
+   virtual memory here and maps RAM to the addresses it is at, so that it can
+   be read, and its low memory written, without going through the MMU. */
+static std::atomic<uint8_t *> ram{nullptr};
 
 static std::atomic<bool> running{false};
 static std::atomic<bool> paused{false};
@@ -58,35 +64,75 @@ struct Input
 };
 static std::deque<Input> input;
 
-static std::mutex lowLock;
-static uint8_t low[LowMemory];
-static bool lowValid;
-static bool macStarted;      /* since the machine was last made */
-
-void BlueFramePublish(const uint32_t *pixels, int width, int height)
-{
-    std::lock_guard<std::mutex> hold(frameLock);
-    frame.assign(pixels, pixels + (size_t)width * height);
-    frameWidth = width;
-    frameHeight = height;
-    serial++;
-}
-
-/* The guest's memory at an address, when it is in RAM and mapped there now. */
-static uint8_t *guest_memory(uint32_t address, uint32_t length)
-{
-    uint32_t physical = address;
-
-    if (!(ppc_state.msr & MSR::DR) || !mmu_translate_dbg(address, physical))
-        return nullptr;
-    MapDmaResult map = mmu_map_dma_mem(physical, length, true, true, true);
-    return map.host_va && map.size >= length ? map.host_va : nullptr;
-}
+/* Held by frameLock. */
+static std::vector<BlueWindowPicture> windows;
+static std::map<uint32_t, std::pair<std::vector<uint32_t>, uint32_t>> versions;
+static BlueEmuCursor cursor;
 
 /* The classic Mac OS has set up its low memory. */
 static bool mac_started(const uint8_t *memory)
 {
-    return memcmp(memory + 0xcfc, "WLSC", 4) == 0;
+    return memory && memcmp(memory + 0xcfc, "WLSC", 4) == 0;
+}
+
+bool BlueGuestRead(uint32_t address, void *out, uint32_t length)
+{
+    const uint8_t *memory = ram;
+
+    if (!memory || address >= RamSize || length > RamSize - address)
+        return false;
+    memcpy(out, memory + address, length);
+    return true;
+}
+
+void BlueFramePublish(const uint32_t *pixels, int width, int height)
+{
+    std::vector<BlueWindowPicture> now;
+
+    if (mac_started(ram))
+        BlueWindowsRead(pixels, width, height, now);
+
+    std::lock_guard<std::mutex> hold(frameLock);
+    frame.assign(pixels, pixels + (size_t)width * height);
+    frameWidth = width;
+    frameHeight = height;
+    /* A window's number goes up when its picture changes. */
+    std::map<uint32_t, std::pair<std::vector<uint32_t>, uint32_t>> next;
+    for (const BlueWindowPicture &w : now) {
+        auto &kept = next[w.info.address];
+        auto was = versions.find(w.info.address);
+        if (was != versions.end())
+            kept = was->second;
+        if (kept.first != w.pixels) {
+            kept.first = w.pixels;
+            kept.second++;
+        }
+    }
+    versions.swap(next);
+    windows.swap(now);
+    serial++;
+}
+
+/* The pointer as the video card has it, with the hot spot Mac OS has for it
+   (TheCrsr in low memory). */
+void BlueCursorPublish(const uint32_t *pixels, int width, int height)
+{
+    uint8_t spot[4] = { 0 };
+
+    BlueGuestRead(0x884, spot, 4);
+    std::lock_guard<std::mutex> hold(frameLock);
+    BlueEmuCursor next{};
+    next.w = next.h = 32;
+    next.hotX = std::min<int>(spot[3], 31);
+    next.hotY = std::min<int>(spot[1], 31);
+    for (int y = 0; y < 32 && y < height; y++)
+        for (int x = 0; x < 32 && x < width; x++)
+            next.argb[y * 32 + x] = pixels[(size_t)y * width + x];
+    next.serial = cursor.serial;
+    if (memcmp(&next, &cursor, sizeof(next)) != 0) {
+        next.serial++;
+        cursor = next;
+    }
 }
 
 /* The mouse says only how far it moved, and Mac OS accelerates that, so put
@@ -105,7 +151,6 @@ void BlueInputPoll(const std::function<void(const KeyboardEvent &)> &keyboard,
 {
     static uint8_t buttons;
     static int lastX, lastY;
-    static int unreachable;
     std::deque<Input> pending;
 
     {
@@ -113,27 +158,16 @@ void BlueInputPoll(const std::function<void(const KeyboardEvent &)> &keyboard,
         resumed.wait(hold, [] { return !paused; });
         pending.swap(input);
     }
-    uint8_t *memory = guest_memory(0, LowMemory);
-    /* The interrupt that polls can come while the guest runs with address
-       translation off, when its low memory cannot be reached.  Once Mac OS is
-       up, the mouse then waits for a later poll, as movement sent in its
-       place would be accelerated and end somewhere else. */
-    bool wait = false;
-    if (!memory && macStarted && !pending.empty() && ++unreachable < 100) {
-        wait = true;
-    } else {
-        unreachable = 0;
+    if (!ram) {
+        MapDmaResult map = mmu_map_dma_mem(0, RamSize, false, true, true);
+        if (map.host_va && map.size >= RamSize) {
+            ram = map.host_va;
+            BlueGuestStart(map.host_va, RamSize);
+        }
     }
-    if (memory && mac_started(memory)) {
-        macStarted = true;
-        std::lock_guard<std::mutex> hold(lowLock);
-        memcpy(low, memory, LowMemory);
-        lowValid = true;
-    }
+    uint8_t *memory = ram;
     while (!pending.empty()) {
         const Input in = pending.front();
-        if (wait && in.what != Input::Key)
-            break;
         pending.pop_front();
         if (in.what == Input::Key) {
             KeyboardEvent key{};
@@ -148,7 +182,7 @@ void BlueInputPoll(const std::function<void(const KeyboardEvent &)> &keyboard,
         }
         MouseEvent mouse{};
         if (in.what == Input::Move) {
-            if (memory && mac_started(memory)) {
+            if (mac_started(memory)) {
                 place_pointer(memory, in.a, in.b);
             } else {
                 mouse.xrel = in.a - lastX;
@@ -166,10 +200,6 @@ void BlueInputPoll(const std::function<void(const KeyboardEvent &)> &keyboard,
         mouse.buttons_state = buttons;
         emit(mouse);
     }
-    if (!pending.empty()) {
-        std::lock_guard<std::mutex> hold(inputLock);
-        input.insert(input.begin(), pending.begin(), pending.end());
-    }
 }
 
 /* The settings file: "key value" lines.  "bootrom", "header", "shared" and "folder"
@@ -185,7 +215,6 @@ static bool run_machine(const std::vector<char> &rom, size_t romSize)
         || MachineFactory::create_machine_for_id(machine, const_cast<char *>(rom.data()), romSize) < 0)
         return false;
 
-    macStarted = false;
     static TimerInfo eventTimer;
     TimerManager::get_instance()->add_cyclic_timer(eventTimer, MSECS_TO_NSECS(11),
         [](uint64_t, uint64_t) { EventManager::get_instance()->poll_events(); });
@@ -194,6 +223,10 @@ static bool run_machine(const std::vector<char> &rom, size_t romSize)
     power_on = true;
     ppc_exec();
 
+    /* A restart makes a new machine, with its RAM elsewhere. */
+    ram = nullptr;
+    BlueGuestStop();
+    BlueWindowsForget();
     TimerManager::get_instance()->cancel_all_timers();
     EventManager::get_instance()->disconnect_handlers();
     delete gMachineObj.release();       /* also saves the NVRAM */
@@ -294,20 +327,51 @@ void BlueEmuSetPaused(int on)
 
 int BlueEmuPeek(uint32_t address, void *out, uint32_t length)
 {
-    std::lock_guard<std::mutex> hold(lowLock);
+    return BlueGuestRead(address, out, length);
+}
 
-    if (!lowValid || address >= LowMemory || length > LowMemory - address)
+int BlueEmuMemory(BlueEmuRange *out, int max)
+{
+    const uint8_t *memory = ram;
+
+    if (!memory || max < 1)
         return 0;
-    memcpy(out, low + address, length);
+    out[0] = { 0, RamSize, memory };
     return 1;
 }
 
-/* Blue reads no windows or menus of these guests, and they have no way to be
-   asked for anything. */
-int BlueEmuWindows(BlueEmuWindow *, int) { return 0; }
-const uint32_t *BlueEmuWindowPixels(uint32_t, int *, int *, uint32_t *) { return nullptr; }
-void BlueEmuSelectWindow(uint32_t, uint32_t) {}
-void BlueEmuOpen(const char *) {}
+int BlueEmuWindows(BlueEmuWindow *out, int max)
+{
+    const int n = std::min<int>(windows.size(), max);
+
+    for (int i = 0; i < n; i++)
+        out[i] = windows[i].info;
+    return n;
+}
+
+const uint32_t *BlueEmuWindowPixels(uint32_t address, int *w, int *h, uint32_t *version)
+{
+    for (const BlueWindowPicture &window : windows)
+        if (window.info.address == address) {
+            *w = window.w;
+            *h = window.h;
+            *version = versions[address].second;
+            return window.pixels.data();
+        }
+    return nullptr;
+}
+
+int BlueEmuCursorImage(BlueEmuCursor *out)
+{
+    std::lock_guard<std::mutex> hold(frameLock);
+
+    if (!cursor.serial)
+        return 0;
+    *out = cursor;
+    return 1;
+}
+
+/* The clipboard is not carried over. */
 uint32_t BlueEmuClipboardSerial(void) { return 0; }
 uint32_t BlueEmuClipboard(char *, uint32_t) { return 0; }
 void BlueEmuSetClipboard(const char *, uint32_t) {}
