@@ -51,8 +51,9 @@ static void AllowWrite(NSString *path, BOOL allow)
   /* The backend's folder, and whether it attaches what is in Disks there. */
   NSString *folder;
   BOOL atStart;
-  /* Shown while an image is unpacked; one at a time. */
+  /* Shown while an image is unpacked; one at a time, the others wait. */
   NSWindow *unpacking;
+  NSMutableArray *packed;
   /* The new disk panel's choices. */
   NSSavePanel *panel;
   BluePopUp *kinds, *sizes;
@@ -75,6 +76,7 @@ static BlueDiskImages *images;
     {
       waiting = [NSMutableArray array];
       volumes = [NSMutableDictionary dictionary];
+      packed = [NSMutableArray array];
     }
   return self;
 }
@@ -243,16 +245,25 @@ static void Cannot(NSString *path, NSString *why)
   if ([error length] > 0)
     {
       Cannot(path, error);
-      return;
     }
-  [self insert: [result objectAtIndex: 1] from: path];
+  else
+    {
+      [self insert: [result objectAtIndex: 1] from: path];
+    }
+  if ([packed count] > 0 && unpacking == nil)
+    {
+      NSArray *next = [packed objectAtIndex: 0];
+
+      [packed removeObjectAtIndex: 0];
+      [self startUnpacking: [next objectAtIndex: 0] to: [next objectAtIndex: 1]];
+    }
 }
 
 - (void) startUnpacking: (NSString *)path to: (NSString *)out
 {
   if (unpacking != nil)
     {
-      Cannot(path, @"Another image is still being unpacked.");
+      [packed addObject: @[ path, out ]];
       return;
     }
   [[NSFileManager defaultManager]
