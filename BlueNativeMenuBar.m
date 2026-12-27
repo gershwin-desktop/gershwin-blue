@@ -89,6 +89,10 @@ static void Vanish(NSWindow *w)
     {
       NSMenu *disks = [[NSMenu alloc] initWithTitle: @"Open Disk"];
 
+      /* The exported menu is looked over once more after this menu bar is
+         gone, and enabling these would ask their target, which is gone. */
+      [disks setAutoenablesItems: NO];
+
       for (NSString *name in volumes)
         {
           item = (NSMenuItem *)[disks addItemWithTitle: name
