@@ -1,0 +1,48 @@
+Subject: Keep an open file from being deleted
+
+A delete of a file with an open fork fails with fBsyErr, as on a disk of the
+guest. SimpleText relies on that when saving a new document: without it the
+file was removed and every save after that went into a deleted file.
+---
+--- a/BasiliskII/src/extfs.cpp
++++ b/BasiliskII/src/extfs.cpp
+@@ -2256,7 +2256,7 @@
+ }
+ 
+ // Delete file/directory
+-static int16 fs_delete(uint32 pb, uint32 dirID)
++static int16 fs_delete(uint32 pb, uint32 dirID, uint32 vcb)
+ {
+ 	D(bug(" fs_delete(%08lx), vRefNum %d, name %.31s, dirID %d\n", pb, ReadMacInt16(pb + ioVRefNum), Mac2HostAddr(ReadMacInt32(pb + ioNamePtr) + 1), dirID));
+ 
+@@ -2266,6 +2266,21 @@
+ 	if (result != noErr)
+ 		return result;
+ 
++	// A file with an open fork stays, as on a Mac disk: programs count on
++	// that, and would otherwise go on writing into a deleted file
++	M68kRegisters r;
++	WriteMacInt16(pb + ioRefNum, 0);
++	for (;;) {
++		r.a[0] = vcb;
++		r.a[1] = pb + ioRefNum;
++		r.a[2] = fs_data + fsReturn;
++		Execute68k(fs_data + fsIndexFCB, &r);
++		if (r.d[0] & 0xffff)
++			break;
++		if (ReadMacInt32(ReadMacInt32(fs_data + fsReturn) + fcbFlNm) == fs_item->id)
++			return fBsyErr;
++	}
++
+ 	// Delete file
+ 	if (!extfs_remove(full_path))
+ 		return errno2oserr();
+@@ -2457,7 +2472,7 @@
+ 			return fs_create(paramBlock, hfs ? ReadMacInt32(paramBlock + ioDirID) : 0);
+ 
+ 		case kFSMDelete:
+-			return fs_delete(paramBlock, hfs ? ReadMacInt32(paramBlock + ioDirID) : 0);
++			return fs_delete(paramBlock, hfs ? ReadMacInt32(paramBlock + ioDirID) : 0, vcb);
+ 
+ 		case kFSMOpenRF:
+ 			return fs_open(paramBlock, hfs ? ReadMacInt32(paramBlock + ioDirID) : 0, vcb, true);
