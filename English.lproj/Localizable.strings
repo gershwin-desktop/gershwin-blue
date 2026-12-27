@@ -43,3 +43,11 @@
 "Show startup screen" = "Show startup screen";
 "Stop" = "Stop";
 "Runs on:" = "Runs on:";
+"Window and Full Screen views" = "Window and Full Screen views";
+"View:" = "View:";
+"Separate Windows" = "Separate Windows";
+"In a Window" = "In a Window";
+"Full Screen" = "Full Screen";
+"Exit Full Screen" = "Exit Full Screen";
+"Minimize" = "Minimize";
+"Control-Command-F also exits" = "Control-Command-F also exits";

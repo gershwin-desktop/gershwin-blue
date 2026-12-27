@@ -26,6 +26,11 @@ extern NSString * const BlueMenuBarGershwin; /* "native" */
 - (BOOL) hasDrives;
 - (BOOL) wholeScreen;
 - (id<BlueBackend>) backend;
+/* The view chosen, and choosing one; the setting that offers them has
+   changed. */
+- (NSString *) view;
+- (void) useView: (NSString *)view;
+- (void) viewModesChanged;
 /* The environment has not been started, and only -start does. */
 - (BOOL) waiting;
 - (void) start;
@@ -40,6 +45,8 @@ extern NSString * const BlueMenuBarGershwin; /* "native" */
 /* The menu bar was switched, from here or elsewhere. */
 - (void) showingMenuBar: (NSString *)kind;
 - (void) show: (NSString *)kind;
+/* The view was switched, from here or elsewhere. */
+- (void) showingView: (NSString *)view;
 /* Closes it; the next -show: builds it anew. */
 - (void) close;
 @end

@@ -29,6 +29,7 @@
 #import "BlueSetup.h"
 #import "BlueStartup.h"
 #import "BlueWindows.h"
+#import "BlueViews.h"
 #import "BlueStandIns.h"
 #import "BlueEnvironment.h"
 
@@ -85,6 +86,9 @@ static BOOL ShiftHeld(void)
   NSDate *bootStart;
   NSWindow *screenWindow;
   BlueWindows *windows;
+  /* The guest's screen shown whole, when such a view is chosen. */
+  BlueViews *views;
+  NSString *shownView;
   BlueStandIns *standIns;
   BlueIdle *idle;
   BlueWatchdog *watchdog;
@@ -126,13 +130,22 @@ static BOOL ShiftHeld(void)
   [preferences showingMenuBar: kind];
 }
 
+/* The bar the last choice made by hand asks for. */
+- (NSString *) chosenMenuBar
+{
+  return [[[NSUserDefaults standardUserDefaults]
+            stringForKey: BlueMenuBarDefault] isEqualToString: BlueMenuBarMacOS]
+    ? BlueMenuBarMacOS : BlueMenuBarGershwin;
+}
+
 /* A choice made by hand, which the next start keeps. */
 - (void) useMenuBar: (NSString *)newKind
 {
   [[NSUserDefaults standardUserDefaults] setObject: newKind
                                             forKey: BlueMenuBarDefault];
   [[NSUserDefaults standardUserDefaults] synchronize];
-  if (!waiting)
+  /* The guest's screen shown whole has its menu bar in it. */
+  if (!waiting && views == nil)
     {
       [self showMenuBar: newKind];
     }
@@ -157,6 +170,152 @@ static BOOL ShiftHeld(void)
 {
   return [backend respondsToSelector: @selector(showsWholeScreen)]
     && [backend showsWholeScreen];
+}
+
+- (BOOL) viewModes
+{
+  return [[NSUserDefaults standardUserDefaults]
+           boolForKey: BlueViewModesDefault];
+}
+
+/* Only the guests' own menu bar and ours can go away and come back. */
+- (BOOL) ownMenusOnly
+{
+  return [backend respondsToSelector: @selector(ownMenusOnly)]
+    && [backend ownMenusOnly];
+}
+
+- (NSString *) view
+{
+  if (shownView != nil)
+    {
+      return shownView;
+    }
+  return [self wholeScreen] ? BlueViewWindow : BlueViewSeparate;
+}
+
+- (void) refreshViewMenu
+{
+  if ([self wholeScreen] || [self ownMenusOnly])
+    {
+      [self ownMenu];
+    }
+  else if ([menuBar respondsToSelector: @selector(refresh)])
+    {
+      [(BlueNativeMenuBar *)menuBar refresh];
+    }
+}
+
+/* Shows the guest this way; -useView: also keeps the choice. */
+- (void) showView: (NSString *)wanted
+{
+  BOOL whole = [self wholeScreen];
+  BOOL separate = !whole && [wanted isEqualToString: BlueViewSeparate];
+
+  if (!ready)
+    {
+      return;
+    }
+  shownView = separate ? BlueViewSeparate
+    : [wanted isEqualToString: BlueViewFullScreen] ? BlueViewFullScreen
+    : BlueViewWindow;
+  if (separate || (whole && ![self viewModes]))
+    {
+      if (views != nil)
+        {
+          [views close];
+          views = nil;
+          windows.hidden = NO;
+          if (whole)
+            {
+              [self showScreen];
+            }
+          else if (![self ownMenusOnly])
+            {
+              [self showMenuBar: [self chosenMenuBar]];
+            }
+        }
+    }
+  else
+    {
+      [screenWindow close];
+      screenWindow = nil;
+      if (views == nil)
+        {
+          __weak BlueController *weakSelf = self;
+          views = [[BlueViews alloc] initWithSeparateWindows: !whole
+            leave: ^(NSString *to) {
+              [weakSelf useView: to];
+            }];
+          windows.hidden = YES;
+          if (!whole && ![self ownMenusOnly])
+            {
+              [self showMenuBar: BlueMenuBarGershwin];
+            }
+        }
+      [views show: [shownView isEqualToString: BlueViewFullScreen]];
+    }
+  [self refreshViewMenu];
+  [preferences showingView: shownView];
+}
+
+- (void) useView: (NSString *)wanted
+{
+  [[NSUserDefaults standardUserDefaults] setObject: wanted
+                                            forKey: BlueViewDefault];
+  [[NSUserDefaults standardUserDefaults] synchronize];
+  [self showView: wanted];
+}
+
+- (void) viewModesChanged
+{
+  if (!ready)
+    {
+      return;
+    }
+  [self showView: [self viewModes]
+    ? ([self wholeScreen] ? BlueViewWindow : [self view]) : BlueViewSeparate];
+  [preferences showingView: [self view]];
+}
+
+- (void) chooseView: (NSMenuItem *)sender
+{
+  [self useView: [sender representedObject]];
+}
+
+/* The View submenu of Blue's menu, when the setting offers it. */
+- (void) addViewMenuTo: (NSMenu *)blue
+{
+  if (![self viewModes] || !ready)
+    {
+      return;
+    }
+  NSMenu *menu = [[NSMenu alloc] initWithTitle: @"View"];
+  NSArray *offered = @[ @[ BlueViewSeparate, @"Separate Windows" ],
+                        @[ BlueViewWindow, @"In a Window" ],
+                        @[ BlueViewFullScreen, @"Full Screen" ] ];
+
+  [menu setAutoenablesItems: NO];
+  for (NSArray *one in offered)
+    {
+      NSString *kindOfView = [one objectAtIndex: 0];
+
+      if ([self wholeScreen] && [kindOfView isEqualToString: BlueViewSeparate])
+        {
+          continue;
+        }
+      NSMenuItem *item = (NSMenuItem *)[menu
+        addItemWithTitle: [one objectAtIndex: 1]
+                  action: @selector(chooseView:) keyEquivalent: @""];
+
+      [item setTarget: self];
+      [item setRepresentedObject: kindOfView];
+      [item setState: [[self view] isEqualToString: kindOfView]
+                        ? NSOnState : NSOffState];
+    }
+  [blue setSubmenu: menu
+           forItem: [blue addItemWithTitle: @"View" action: NULL
+                             keyEquivalent: @""]];
 }
 
 - (BOOL) hasDrives
@@ -185,6 +344,7 @@ static BOOL ShiftHeld(void)
       [blue addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
     }
   BlueInstancesAddMenu(blue);
+  [self addViewMenuTo: blue];
   if (![[blue itemArray].lastObject isSeparatorItem])
     {
       [blue addItem: (id<NSMenuItem>)[NSMenuItem separatorItem]];
@@ -235,6 +395,16 @@ static BOOL ShiftHeld(void)
 
 - (void) showScreen
 {
+  if (views != nil)
+    {
+      [views show: [shownView isEqualToString: BlueViewFullScreen]];
+      return;
+    }
+  if (ready && [self viewModes])
+    {
+      [self useView: BlueViewWindow];
+      return;
+    }
   if (screenWindow == nil)
     {
       NSSize host = [[NSScreen mainScreen] frame].size;
@@ -333,6 +503,21 @@ static BOOL ShiftHeld(void)
         }
     }
   [startup close];
+  if ([self viewModes])
+    {
+      NSString *last = [[NSUserDefaults standardUserDefaults]
+                         stringForKey: BlueViewDefault];
+
+      if (last != nil && !([self wholeScreen]
+                           && [last isEqualToString: BlueViewSeparate]))
+        {
+          [self showView: last];
+        }
+      else
+        {
+          [self refreshViewMenu];
+        }
+    }
   for (NSString *path in toOpen)
     {
       BlueFilesOpen(path);
@@ -353,8 +538,9 @@ static BOOL ShiftHeld(void)
 /* The guest is on screen as a whole, or shutting down. */
 - (BOOL) busy
 {
-  return quitting
-    || ([screenWindow isVisible] && ![screenWindow isMiniaturized]);
+  NSWindow *shown = [views window] ?: screenWindow;
+
+  return quitting || ([shown isVisible] && ![shown isMiniaturized]);
 }
 
 /* The guest takes no events while suspended, or once it is shutting down. */
@@ -382,6 +568,8 @@ static BOOL ShiftHeld(void)
   [quitter stop];
   [menuBar stop];
   [standIns stop];
+  [views close];
+  views = nil;
   [windows stop];
   switch (BlueRecoveryAsk(whileStarting, [[BlueDownload alloc]
             initWithFolder: [self folder] items: [backend downloads]]))
@@ -482,7 +670,8 @@ static BOOL ShiftHeld(void)
     {
       return YES;
     }
-  return [self wholeScreen] && ![screenWindow isVisible];
+  return [self wholeScreen] && ![screenWindow isVisible]
+    && ![[views window] isVisible];
 }
 
 /* Start times differ between emulators and between their systems. */
@@ -640,6 +829,7 @@ static BOOL ShiftHeld(void)
 - (void) standInUsed: (NSNotification *)note
 {
   [idle wake];
+  [views bringBack];
 }
 
 /*

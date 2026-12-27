@@ -16,3 +16,5 @@
    is when it is over a guest window, else (-1, -1). */
 void BluePointerTick(NSPoint over);
 void BluePointerStop(void);
+/* The shape alone, for the guest's screen shown whole. */
+void BluePointerShape(BOOL over);

@@ -41,6 +41,8 @@ Blue_OBJC_FILES += BlueInstances.m
 # What an image is, unpacking it, and new disks.
 Blue_CC_FILES += Common/BlueDiskFormat.cpp Common/BlueNewDisk.cpp
 Blue_GUI_LIBS = -lX11 -lXext -lcurl -lz
+# The guest's screen as a whole, in a window or full screen.
+Blue_OBJC_FILES += BlueViews.m
 # Logs, a guest that hangs, and quitting its programs first.
 Blue_OBJC_FILES += BlueLog.m BlueWatchdog.m BlueQuit.m
 Blue_RESOURCE_FILES = Icons/BlueArchive.png Icons/BlueEncoded.png \

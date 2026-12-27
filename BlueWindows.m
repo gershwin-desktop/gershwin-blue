@@ -299,14 +299,63 @@ static NSWindow *OpenPanel(void)
 }
 @end
 
-static void BringToFront(BlueWindow *window)
+static void Front(uint32_t address, uint32_t layer)
 {
-  if (!IsInFront(window->address))
+  if (!IsInFront(address))
     {
-      blueEmu->SelectWindow(window->address, window->layer);
-      for (int i = 0; i < 20 && !IsInFront(window->address); i++)
+      blueEmu->SelectWindow(address, layer);
+      for (int i = 0; i < 20 && !IsInFront(address); i++)
         {
           usleep(30000);
+        }
+    }
+}
+
+static void BringToFront(BlueWindow *window)
+{
+  Front(window->address, window->layer);
+}
+
+static void ScrollLines(uint32_t address, uint32_t layer, NSPoint point,
+                        CGFloat wheel[2])
+{
+  NSRect content;
+
+  if (!ReadContent(address, &content))
+    {
+      return;
+    }
+  for (int way = 0; way < 2; way++)
+    {
+      /* A notch is one step, and scrolls a few lines. */
+      int lines = MAX(-9, MIN(9, (int)(3 * wheel[way])));
+
+      if (lines != 0)
+        {
+          wheel[way] = 0;
+          Front(address, layer);
+          BlueScroll(address, content, point, way == 1, lines);
+        }
+    }
+}
+
+void BlueScrollAt(NSPoint point, CGFloat wheel[2])
+{
+  BlueEmuWindow list[MAX_WINDOWS];
+
+  blueEmu->Lock();
+  int n = blueEmu->Windows(list, MAX_WINDOWS);
+  blueEmu->Unlock();
+  for (int i = 0; i < n; i++)    /* front first */
+    {
+      if (NSPointInRect(point, NSMakeRect(list[i].x, list[i].y,
+                                          list[i].w, list[i].h)))
+        {
+          if (!list[i].floating)
+            {
+              ScrollLines(list[i].address, list[i].layer, point, wheel);
+            }
+          return;
         }
     }
 }
@@ -381,6 +430,11 @@ static void Follow(BlueWindow *window, NSRect was, NSRect is)
   moved = window->address;
   stale = window->reported;
   settle = [NSDate timeIntervalSinceReferenceDate] + 0.5;
+}
+
+static void Scroll(BlueWindow *window, NSPoint point, CGFloat wheel[2])
+{
+  ScrollLines(window->address, window->layer, point, wheel);
 }
 
 /*
@@ -554,26 +608,12 @@ BLUE_FILES_DROP_METHODS
 - (void) scrollWheel: (NSEvent *)event
 {
   BlueWindow *window = (BlueWindow *)[self window];
-  CGFloat turned[2] = { [event deltaY], [event deltaX] };
-  NSRect content;
 
-  if (window->floating || !ReadContent(window->address, &content))
+  wheel[0] += [event deltaY];
+  wheel[1] += [event deltaX];
+  if (!window->floating)
     {
-      return;
-    }
-  for (int way = 0; way < 2; way++)
-    {
-      wheel[way] += turned[way];
-      /* A notch is one step, and scrolls a few lines. */
-      int lines = MAX(-9, MIN(9, (int)(3 * wheel[way])));
-
-      if (lines != 0)
-        {
-          wheel[way] = 0;
-          BringToFront(window);
-          BlueScroll(window->address, content, [self guestPointer], way == 1,
-                     lines);
-        }
+      Scroll(window, [self guestPointer], wheel);
     }
 }
 
@@ -767,6 +807,29 @@ static void Ask(const char *what, Window window, long first, long second)
     }
 }
 
+- (void) setHidden: (BOOL)hide
+{
+  if (hide == _hidden)
+    {
+      return;
+    }
+  _hidden = hide;
+  if (hide)
+    {
+      for (BlueWindow *window in [windows allValues])
+        {
+          [window close];
+        }
+      [windows removeAllObjects];
+      count = 0;
+      BluePointerStop();
+    }
+  order = @[];
+  serial = 0;
+  moving = NO;
+  settle = 0;
+}
+
 - (void) stop
 {
   [[NSNotificationCenter defaultCenter] removeObserver: self];
@@ -864,6 +927,11 @@ static void Ask(const char *what, Window window, long first, long second)
   BOOL native = [[NSUserDefaults standardUserDefaults]
                   boolForKey: BlueNativeFramesDefault];
 
+  if (_hidden)
+    {
+      wanted = nil;
+      return;
+    }
   [self followActive];
   BluePointerTick([self hovered]);
   if (wanted != nil)

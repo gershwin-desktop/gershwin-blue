@@ -205,6 +205,11 @@ void BluePointerTick(NSPoint over)
   Shape(inside);
 }
 
+void BluePointerShape(BOOL over)
+{
+  Shape(over);
+}
+
 void BluePointerStop(void)
 {
   for (int i = 0; i < LEVELS; i++)

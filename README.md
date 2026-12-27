@@ -192,6 +192,25 @@ By default the factor is rounded to the nearest whole number, halves going up
 that off ("Scale to whole multiples"), or not scale at all ("Use Scale
 Factor"). Blue reads all of this when it starts.
 
+## Window and Full Screen views
+
+Each window in the environment is normally a window of its own. **Window and
+Full Screen views** in Preferences, off unless ticked, adds two other views of
+the whole environment, desktop and menu bar included: **In a Window** and
+**Full Screen**. **View** in the Blue menu, or in Preferences, switches between
+the three while it runs.
+
+Full screen, a small tab hangs from the middle of the top edge. Pointing at it
+opens a bar with **Exit Full Screen**, **Separate Windows** and **Minimize**;
+the bar also shows for a few seconds on the way in. Control-Command-F switches
+between the window and full screen. Another program picked while full screen,
+with Alt-Tab for example, comes in front, and full screen returns with Blue.
+Closing the window goes back to separate windows.
+
+The view chosen is kept for the next start. Full screen needs a window manager
+that lifts its frame's outline there, or the picture is cut off at the size the
+window had.
+
 ## Several environments at once
 
 With more than one backend built in, **Environments** in the Blue menu starts

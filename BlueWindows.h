@@ -17,7 +17,13 @@ extern NSString * const BlueNativeFramesDefault;
 /* Brings the windows of a program in front of everything, once the Mac has
    made it its front one. */
 - (void) raiseProgram: (NSString *)name;
+/* While the guest's screen is shown whole, there are none. */
+@property (nonatomic) BOOL hidden;
 @end
+
+/* Turns the wheel's steps in "wheel" into scrolling of the guest window at
+   "point" on the guest screen, taking what it uses. */
+void BlueScrollAt(NSPoint point, CGFloat wheel[2]);
 
 /* A press in a window makes the window manager raise the other undecorated
    windows of the same process, which here are the guest's: they would cover

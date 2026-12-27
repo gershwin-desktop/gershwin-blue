@@ -10,4 +10,7 @@
 @interface BlueScreenView : NSView
 - (void) start;
 - (void) stop;
+/* Where the pointer is, in the view.  GNUstep cannot say for a window the
+   window manager has made full screen, so the X server is asked. */
+- (NSPoint) pointer;
 @end

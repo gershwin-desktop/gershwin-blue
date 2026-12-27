@@ -13,6 +13,7 @@
 #import "BlueIdle.h"
 #import "BlueRecovery.h"
 #import "BlueStorage.h"
+#import "BlueViews.h"
 #import "BlueWindows.h"
 
 NSString * const BlueMenuBarMacOS = @"overlay";
@@ -59,6 +60,7 @@ NSString * const BlueMenuBarGershwin = @"native";
   NSPopUpButton *choice;
   NSPopUpButton *system;
   NSPopUpButton *runs;
+  NSPopUpButton *views;
   NSButton *whole;
   NSArray *systems;
   BlueStorage *storage;
@@ -178,7 +180,7 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
 
   systems = BlueStartupSystems();
   several = [systems count] > 1;
-  height = 238 + (several ? 88 : 0) + (frames ? 26 : 0);
+  height = 296 + (several ? 88 : 0) + (frames ? 26 : 0);
   window = [[NSWindow alloc]
     initWithContentRect: NSMakeRect(0, 0, Width, height)
               styleMask: NSTitledWindowMask | NSClosableWindowMask
@@ -241,6 +243,22 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
                   on: [defaults boolForKey: BlueNativeFramesDefault] at: y];
       y -= 26;
     }
+  [self checkbox: NSLocalizedString(@"Window and Full Screen views", @"")
+          action: @selector(viewModes:)
+              on: [defaults boolForKey: BlueViewModesDefault] at: y];
+  y -= 32;
+  [self label: NSLocalizedString(@"View:", @"") at: y];
+  views = [[BluePopUp alloc]
+    initWithFrame: NSMakeRect(Field, y, FieldWidth, 22) pullsDown: NO];
+  for (NSString *view in [self viewNames])
+    {
+      [views addItemWithTitle: view];
+    }
+  [views setTarget: self];
+  [views setAction: @selector(view:)];
+  [[window contentView] addSubview: views];
+  [self showingView: [_delegate view]];
+  y -= 26;
   [defaults registerDefaults: @{ BluePauseDefault: @YES,
                                  BlueUseScaleDefault: @YES,
                                  BlueWholeScaleDefault: @YES }];
@@ -342,6 +360,53 @@ enum { Width = 420, Margin = 20, LabelWidth = 110, Field = 135,
 {
   BlueChooseStartupSystem([[self waysToStart: [system titleOfSelectedItem]]
                             objectAtIndex: [runs indexOfSelectedItem]]);
+}
+
+/* In the order of the pop-up, with what the defaults store. */
+- (NSArray *) viewKinds
+{
+  return [_delegate wholeScreen]
+    ? @[ BlueViewWindow, BlueViewFullScreen ]
+    : @[ BlueViewSeparate, BlueViewWindow, BlueViewFullScreen ];
+}
+
+- (NSArray *) viewNames
+{
+  NSDictionary *names = @{
+    BlueViewSeparate: NSLocalizedString(@"Separate Windows", @""),
+    BlueViewWindow: NSLocalizedString(@"In a Window", @""),
+    BlueViewFullScreen: NSLocalizedString(@"Full Screen", @"") };
+  NSMutableArray *shown = [NSMutableArray array];
+
+  for (NSString *kind in [self viewKinds])
+    {
+      [shown addObject: [names objectForKey: kind]];
+    }
+  return shown;
+}
+
+- (void) showingView: (NSString *)view
+{
+  NSUInteger at = [[self viewKinds] indexOfObject: view ?: BlueViewSeparate];
+
+  [views selectItemAtIndex: at == NSNotFound ? 0 : at];
+  [views setEnabled: [[NSUserDefaults standardUserDefaults]
+                       boolForKey: BlueViewModesDefault]
+                       && ![_delegate waiting]];
+}
+
+- (void) viewModes: (id)sender
+{
+  [[NSUserDefaults standardUserDefaults]
+    setBool: [sender state] == NSOnState
+     forKey: BlueViewModesDefault];
+  [_delegate viewModesChanged];
+}
+
+- (void) view: (id)sender
+{
+  [_delegate useView: [[self viewKinds]
+                        objectAtIndex: [views indexOfSelectedItem]]];
 }
 
 - (void) frames: (id)sender

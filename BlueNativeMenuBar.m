@@ -121,6 +121,11 @@ static void Line(NSMenu *menu)
   BlueDiskImagesMenu(blue);
   Line(blue);
   BlueInstancesAddMenu(blue);
+  if ([preferencesTarget respondsToSelector: @selector(addViewMenuTo:)])
+    {
+      [preferencesTarget performSelector: @selector(addViewMenuTo:)
+                              withObject: blue];
+    }
   Line(blue);
   item = (NSMenuItem *)[blue addItemWithTitle: @"Show Blue Menu Bar"
                                        action: @selector(useBlueMenuBar:)
@@ -156,6 +161,12 @@ static void Line(NSMenu *menu)
   [timer invalidate];
   [NSApp setMainMenu: [self mainMenu]];
   [window close];
+}
+
+/* Built anew at the next tick, for what has changed in Blue's own menu. */
+- (void) refresh
+{
+  menus = nil;
 }
 
 - (void) openDisk: (NSMenuItem *)sender
@@ -389,7 +400,7 @@ static void Line(NSMenu *menu)
   else if (![window isVisible])
     {
       /* Do not take the keyboard from another application. */
-      if ([NSApp isActive])
+      if ([NSApp isActive] && [NSApp keyWindow] == nil)
         {
           [window makeKeyAndOrderFront: nil];
         }

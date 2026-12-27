@@ -10,4 +10,6 @@
 @interface BlueNativeMenuBar : NSObject <BlueMenuBar>
 /* The target gets showPreferences: from Blue's own menu. */
 - (instancetype) initWithPreferencesTarget: (id)target;
+/* Has the menu built anew, after Blue's own items changed. */
+- (void) refresh;
 @end
