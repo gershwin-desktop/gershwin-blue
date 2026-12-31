@@ -18,6 +18,13 @@ CGFloat BlueHostScale(void);
 /* How many host pixels one Mac pixel takes each way, as the preferences had
    it when Blue started: the Mac's screen is sized for it then. */
 CGFloat BlueScale(void);
+/* How many pixels each way the emulator's pictures have for each of the
+   Mac's: 1, or more when it draws finer than the Mac sees.  The pictures
+   below are given in the Mac's coordinates; their pixels are the fine
+   ones. */
+int BlueGuestDensity(void);
+/* The Mac's screen size; 0 x 0 before there is one. */
+void BlueGuestSize(int *width, int *height);
 /* BlueGuestImage() of part of a picture whose rows are "stride" pixels. */
 NSBitmapImageRep *BlueGuestImagePart(const uint32_t *pixels, int stride,
                                      int w, int h, int x, int y);

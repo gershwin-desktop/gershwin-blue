@@ -206,6 +206,11 @@ const uint32_t *BlueEmuScreen(int *width, int *height)
   return BlueScreenPixels(memory);
 }
 
+int BlueEmuDensity(void)
+{
+  return memory && memory->density > 0 ? memory->density : 1;
+}
+
 int BlueEmuWindows(BlueEmuWindow *out, int max)
 {
   int n = memory ? memory->windows : 0;

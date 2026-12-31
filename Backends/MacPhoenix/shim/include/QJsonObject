@@ -1,0 +1,5 @@
+#pragma once
+/* The settings are never read from or written as JSON here. */
+class QJsonObject
+{
+};

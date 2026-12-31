@@ -5,6 +5,7 @@
  */
 
 #import "BlueBackends.h"
+#import "BlueGuest.h"
 
 NSString * const BlueBackendDefault = @"BlueBackend";
 
@@ -194,6 +195,10 @@ id<BlueBackend> BlueBackendLoad(void)
   if ([backend respondsToSelector: @selector(useSystem:)])
     {
       [backend useSystem: BlueBackendSystem(backend)];
+    }
+  if ([backend respondsToSelector: @selector(useDensity:)])
+    {
+      [backend useDensity: MAX(1, (int)ceil(BlueScale() - 0.01))];
     }
   return backend;
 }

@@ -31,6 +31,8 @@ build both, make that line `BACKENDS ?= SheepRazor BasiliskII`.
 | MiniVMac | 68000, System 6 and older | [Mini vMac](https://github.com/mihaip/minivmac) |
 | DingusPPC | PowerPC, a whole G3 computer | [DingusPPC](https://github.com/dingusdev/dingusppc) |
 | Executor2000 | 68k, without a ROM or disk | [Executor 2000](https://github.com/autc04/executor) |
+| MacPhoenix | 68k | [MacPhoenix](https://github.com/sirmick/mac-phoenix), its machine with a ROM |
+| MacPhoenixExecutor | programs, without a ROM | [MacPhoenix](https://github.com/sirmick/mac-phoenix), its Executor |
 
 SheepRazor starts 9.0.4, 9.0, 8.6, 8.5, 7.5.5 or 7.5.3, DingusPPC 9.2.2 to
 8.5, Basilisk II 8.1 down to 7.0 and Mini vMac 6.0.8 down to 1.0, chosen in
@@ -50,6 +52,21 @@ environment. It gets a copy of `~/Shared` as a disk called "Shared", which
 changed on both sides is kept as both, and line ends are not converted. The desktop and its icons are in **Show
 Blue Environment** in Preferences: a new disk's window is not opened by
 itself, so open it there.
+
+MacPhoenix starts 8.1 down to 7.0 from a ROM and a disk, like Basilisk II, but
+is given only `~/Shared` (a volume called Host), has no removable drives or
+library, and does not beep. It runs at the classic resolution, scaled by whole
+pixels.
+
+MacPhoenixExecutor runs programs without the classic system, either on its own
+("Executor", no download) or with the System and Finder of a 7.5.5 disk
+("Executor with System 7.5.5"). It draws at the screen's own resolution: with a
+UI scale factor, text set in outline fonts and window controls are sharp.
+Executor's own system has bitmap fonts, so this shows mainly with 7.5.5. Its
+network extensions are removed from that disk's System folder, as they keep it
+from shutting down.
+
+Neither needs Qt.
 
 With more than one built in, Preferences chooses between them, and the choice
 is used from the next start. Each backend keeps its files in a folder of its
@@ -319,3 +336,5 @@ terms of the licenses of the emulators in it.
 | MiniVMac | GPL 2 only, by Paul C. Pratt and others, as is `Emulator/glue.c` |
 | DingusPPC | GPL 3 or later, by the DingusPPC Development Team, as are Blue's files in `Backends/DingusPPC/Emulator/` |
 | Executor2000 | MIT style, with cxmon under GPL 2 or later, see [its README](Backends/Executor2000/README.md) |
+| MacPhoenix | GPL 2 or later, see its `LICENSING.md` |
+| MacPhoenixExecutor | GPL 2 or later, as are Blue's files in `Backends/MacPhoenixExecutor/Emulator/`; Executor itself is MIT, see MacPhoenix's `LICENSING.md` |

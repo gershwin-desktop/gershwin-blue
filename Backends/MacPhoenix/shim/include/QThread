@@ -1,0 +1,7 @@
+#pragma once
+#include <unistd.h>
+
+struct QThread
+{
+  static void usleep(unsigned long microseconds) { ::usleep(microseconds); }
+};

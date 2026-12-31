@@ -297,9 +297,7 @@ static NSRect OldMenuRect(NSDictionary *menu)
   int height = [[menu objectForKey: @"height"] intValue];
   int screenWidth = 0, screenHeight = 0, left;
 
-  blueEmu->Lock();
-  blueEmu->Screen(&screenWidth, &screenHeight);
-  blueEmu->Unlock();
+  BlueGuestSize(&screenWidth, &screenHeight);
   left = MIN([[menu objectForKey: @"left"] intValue] - 1,
              screenWidth - width - 3);
   return NSMakeRect(left, 20, width + 3, height + 2);

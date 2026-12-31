@@ -49,6 +49,25 @@ CGFloat BlueScale(void)
   return scale;
 }
 
+int BlueGuestDensity(void)
+{
+  return blueEmu->Density != NULL ? MAX(1, blueEmu->Density()) : 1;
+}
+
+void BlueGuestSize(int *width, int *height)
+{
+  int w = 0, h = 0, density = 1;
+
+  blueEmu->Lock();
+  if (blueEmu->Screen(&w, &h) != NULL)
+    {
+      density = BlueGuestDensity();
+    }
+  blueEmu->Unlock();
+  *width = w / density;
+  *height = h / density;
+}
+
 /* Where the left or top edge of a Mac pixel falls among the host's. */
 static int Host(CGFloat guest)
 {
@@ -207,16 +226,25 @@ static NSBitmapImageRep *Image(const uint32_t *pixels, int stride, int w, int h,
   return rep;
 }
 
+/* Image() of pictures with BlueGuestDensity() pixels for each of the Mac's. */
+static NSBitmapImageRep *Fine(const uint32_t *pixels, int stride, int w, int h,
+                              int x, int y, CGFloat scale)
+{
+  int d = BlueGuestDensity();
+
+  return Image(pixels, stride, w * d, h * d, x * d, y * d, scale / d);
+}
+
 NSBitmapImageRep *BlueGuestImage(const uint32_t *pixels, int w, int h,
                                  int x, int y)
 {
-  return Image(pixels, w, w, h, x, y, BlueScale());
+  return Fine(pixels, w * BlueGuestDensity(), w, h, x, y, BlueScale());
 }
 
 NSBitmapImageRep *BlueGuestImagePart(const uint32_t *pixels, int stride,
                                      int w, int h, int x, int y)
 {
-  return Image(pixels, stride, w, h, x, y, BlueScale());
+  return Fine(pixels, stride, w, h, x, y, BlueScale());
 }
 
 static NSBitmapImageRep *Crop(NSRect r, CGFloat scale)
@@ -229,11 +257,13 @@ static NSBitmapImageRep *Crop(NSRect r, CGFloat scale)
 
   if (screen)
     {
-      r = NSIntersectionRect(r, NSMakeRect(0, 0, w, h));
+      int d = BlueGuestDensity();
+
+      r = NSIntersectionRect(r, NSMakeRect(0, 0, w / d, h / d));
       if (!NSIsEmptyRect(r))
         {
-          rep = Image(screen + (int)NSMinY(r) * w + (int)NSMinX(r), w,
-                      NSWidth(r), NSHeight(r), NSMinX(r), NSMinY(r), scale);
+          rep = Fine(screen + (int)NSMinY(r) * d * w + (int)NSMinX(r) * d, w,
+                     NSWidth(r), NSHeight(r), NSMinX(r), NSMinY(r), scale);
         }
     }
   blueEmu->Unlock();

@@ -38,6 +38,10 @@
 - (void) shutDown;
 
 @optional
+/* It can draw its guest this many pixels each way for each of the guest's
+   (BlueEmu.h's Density): the host pixels one takes, told before it is
+   started. */
+- (void) useDensity: (int)pixels;
 /* Asks the guest to shut down and returns at once; its programs may still ask
    about unsaved work.  Without this, Blue quits through -shutDown alone. */
 - (void) askToShutDown;

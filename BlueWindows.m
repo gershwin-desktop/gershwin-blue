@@ -1002,6 +1002,10 @@ static void Ask(const char *what, Window window, long first, long second)
         {
           continue;
         }
+      int density = BlueGuestDensity(), stride = w;
+
+      w /= density;
+      h /= density;
       NSNumber *key = @(list[i].address);
       NSRect frame = BlueHostFrame(NSMakeRect(list[i].x, list[i].y, w, h));
       BlueWindow *window = [windows objectForKey: key];
@@ -1094,9 +1098,9 @@ static void Ask(const char *what, Window window, long first, long second)
         {
           window->version = version;
           [view setRep: BlueGuestImagePart(
-            pixels + (int)(NSMinY(part) - list[i].y) * w
-              + (int)(NSMinX(part) - list[i].x),
-            w, NSWidth(part), NSHeight(part), NSMinX(part), NSMinY(part))];
+            pixels + (int)(NSMinY(part) - list[i].y) * density * stride
+              + (int)(NSMinX(part) - list[i].x) * density,
+            stride, NSWidth(part), NSHeight(part), NSMinX(part), NSMinY(part))];
           [view setNeedsDisplay: YES];
         }
       [now addObject: key];

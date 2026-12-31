@@ -84,6 +84,8 @@ struct BlueShared
   std::atomic<uint32_t> linkSerial;
   uint32_t linkLength;
   char link[BlueLinkMax];
+  /* The emulator's BlueEmuDensity(), for the pictures; held by "lock". */
+  int32_t density;
   /* The emulator's BlueEmuHeartbeat(). */
   std::atomic<uint32_t> heartbeat;
   /* CLOCK_MONOTONIC seconds when it last played sound or moved much data. */

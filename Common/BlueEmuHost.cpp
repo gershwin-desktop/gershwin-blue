@@ -197,6 +197,7 @@ static void publish(void)
       memcpy(BlueScreenPixels(memory), screen, (size_t)width * height * 4);
       memory->width = width;
       memory->height = height;
+      memory->density = emu->Density ? emu->Density() : 1;
     }
   int n = emu->Windows(list, BlueWindowMax), kept = 0;
 
@@ -277,11 +278,19 @@ static void *watch(void *)
             }
           publish();
           publishCursor();
-          if (serial % 15 == 0)
-            {
-              publishApps();
-            }
           memory->serial = serial;
+        }
+      /* By the clock, not by frames: a screen at rest must not leave a
+         program that has gone in the list. */
+      static struct timespec told;
+      struct timespec now;
+
+      clock_gettime(CLOCK_MONOTONIC, &now);
+      if ((now.tv_sec - told.tv_sec) * 1000
+          + (now.tv_nsec - told.tv_nsec) / 1000000 >= 250)
+        {
+          told = now;
+          publishApps();
         }
       if (emu->Heartbeat)
         {

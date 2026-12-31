@@ -153,6 +153,11 @@ void BlueEmuOpenIn(uint64_t id, const char *macPath) __attribute__((weak));
    still when the guest hangs; 0 until the guest is up. */
 uint32_t BlueEmuHeartbeat(void) __attribute__((weak));
 
+/* Optional: how many pixels each way the screen and window pictures have for
+   each of the guest's, for an emulator that draws finer than the guest sees.
+   Coordinates, the windows' among them, stay the guest's. */
+int BlueEmuDensity(void) __attribute__((weak));
+
 /* In Blue's own process only (BlueEmuClient.cpp): whether the guest has been
    playing sound or moving data lately, and ending the emulator at once. */
 int BlueEmuBusy(void) __attribute__((weak));
@@ -195,6 +200,7 @@ typedef struct
   uint32_t (*Scrap)(uint8_t *out, uint32_t max);   /* may be NULL */
   int (*SetScrap)(const uint8_t *data, uint32_t length);
   uint32_t (*Link)(char *out, uint32_t max);       /* may be NULL */
+  int (*Density)(void);                            /* may be NULL: 1 */
 } BlueEmuAPI;
 
 /* What an emulator library exports. */

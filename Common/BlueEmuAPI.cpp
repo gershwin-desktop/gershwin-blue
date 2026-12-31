@@ -46,6 +46,7 @@ const BlueEmuAPI *BlueEmuGetAPI(void)
     BlueEmuScrap,
     BlueEmuSetScrap,
     BlueEmuLink,
+    BlueEmuDensity,
   };
 
   return &api;

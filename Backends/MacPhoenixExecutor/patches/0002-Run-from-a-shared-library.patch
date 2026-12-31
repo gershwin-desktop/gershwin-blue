@@ -1,0 +1,56 @@
+diff -ruN b/executor/core/cpu/host/posix/memory.cpp c/executor/core/cpu/host/posix/memory.cpp
+--- b/executor/core/cpu/host/posix/memory.cpp	2026-12-31 20:48:00.592572888 +0000
++++ c/executor/core/cpu/host/posix/memory.cpp	2026-12-31 21:16:10.555098163 +0000
+@@ -3,7 +3,7 @@
+ 
+ #include <sys/mman.h>
+ 
+-extern "C" char _etext, _end;  /* the binary's data+bss (and rodata) */
++#include <link.h>
+ 
+ void *syn68k_host::reserve(size_t size)
+ {
+@@ -17,8 +17,41 @@
+     return size_t(1) << 30;
+ }
+ 
++/* The data of whatever this code is linked into, a program or a shared
++   library: all of its loaded segments, data and read-only data among them. */
+ void syn68k_host::data_range(uintptr_t *lo, uintptr_t *hi)
+ {
+-    *lo = (uintptr_t)&_etext & ~(uintptr_t)0xFFF;
+-    *hi = (uintptr_t)&_end;
++    struct Found
++    {
++        uintptr_t self, lo, hi;
++    } found = { (uintptr_t)&syn68k_host::data_range, 0, 0 };
++
++    dl_iterate_phdr([](struct dl_phdr_info *info, size_t, void *data) {
++        Found &f = *static_cast<Found *>(data);
++        uintptr_t lo = ~(uintptr_t)0, hi = 0;
++        bool mine = false;
++
++        for(int i = 0; i < info->dlpi_phnum; i++)
++        {
++            const auto &p = info->dlpi_phdr[i];
++            if(p.p_type != PT_LOAD)
++                continue;
++            uintptr_t start = info->dlpi_addr + p.p_vaddr, end = start + p.p_memsz;
++            mine = mine || (f.self >= start && f.self < end);
++            if(!(p.p_flags & PF_X))
++            {
++                /* what follows the code */
++                if(start >= f.self && start < lo)
++                    lo = start;
++                hi = end > hi ? end : hi;
++            }
++        }
++        if(!mine)
++            return 0;
++        f.lo = lo & ~(uintptr_t)0xFFF;
++        f.hi = hi;
++        return 1;
++    }, &found);
++    *lo = found.lo;
++    *hi = found.hi;
+ }

@@ -1,0 +1,31 @@
+#pragma once
+/* Bytes as the host has them: nothing is converted. */
+#include <string>
+
+class QByteArray
+{
+  std::string bytes;
+
+public:
+  QByteArray() {}
+  QByteArray(const std::string &s) : bytes(s) {}
+  bool isEmpty() const { return bytes.empty(); }
+  char operator[](int i) const { return bytes[i]; }
+  const char *constData() const { return bytes.c_str(); }
+};
+
+class QString
+{
+  std::string bytes;
+
+public:
+  QString() {}
+  static QString fromLocal8Bit(const char *s)
+  {
+    QString q;
+
+    q.bytes = s;
+    return q;
+  }
+  QByteArray toLocal8Bit() const { return QByteArray(bytes); }
+};

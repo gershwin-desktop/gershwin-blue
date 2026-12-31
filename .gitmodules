@@ -16,3 +16,6 @@
 [submodule "Backends/Previous/previous"]
 	path = Backends/Previous/previous
 	url = https://github.com/rhetorica/previous
+[submodule "Backends/MacPhoenix/mac-phoenix"]
+	path = Backends/MacPhoenix/mac-phoenix
+	url = https://github.com/sirmick/mac-phoenix

@@ -79,6 +79,14 @@ static const struct
     41943040, 5 },
 };
 
+/* MacPhoenix's ROM backend is this one around another emulator, and says
+   otherwise here. */
+#ifndef BACKEND_NAME
+#define BACKEND_NAME @"BasiliskII"
+#define BACKEND_HAS_DRIVES YES
+#define BACKEND_SHARES_ROOT YES
+#endif
+
 /* Mac key codes. */
 enum { ReturnKey = 36, PowerKey = 127 };
 
@@ -105,7 +113,7 @@ enum { ReturnKey = 36, PowerKey = 127 };
 
 - (NSString *) name
 {
-  return @"BasiliskII";
+  return BACKEND_NAME;
 }
 
 - (const BlueEmuAPI *) emulator
@@ -160,12 +168,12 @@ enum { ReturnKey = 36, PowerKey = 127 };
 
 - (BOOL) sharesRoot
 {
-  return YES;
+  return BACKEND_SHARES_ROOT;
 }
 
 - (BOOL) hasDrives
 {
-  return YES;
+  return BACKEND_HAS_DRIVES;
 }
 
 - (NSString *) downloadQuestion

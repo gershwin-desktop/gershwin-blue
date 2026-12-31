@@ -77,6 +77,11 @@ public:
    buffer has to lie above that. */
 static uint8 *frame_memory(size_t size)
 {
+#ifdef BLUE_MACPHOENIX
+	/* MacPhoenix maps only its own block for the processor, with 8 MB for
+	   the screen behind the ROM and the scratch memory. */
+	return size <= 0x800000 ? ROMBaseHost + ROMSize + 0x10000 : NULL;
+#endif
 	for (uintptr away = 0x20000000; away < 0xc0000000; away += 0x10000000) {
 		void *p = mmap((void *)(MEMBaseDiff + away), size, PROT_READ | PROT_WRITE,
 		               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -96,6 +101,12 @@ bool VideoInit(bool)
 	int bits = 32;
 	if (mode != NULL)
 		sscanf(mode, "win/%d/%d/%d", &screenWidth, &screenHeight, &bits);
+#ifdef BLUE_MACPHOENIX
+	/* A screen too large for the room in millions gets fewer colours. */
+	while (bits > 8
+	       && (size_t)(screenHeight + 2) * screenWidth * (bits > 16 ? 4 : 2) > 0x800000)
+		bits /= 2;
+#endif
 	const int deepest = bits <= 8 ? VDEPTH_8BIT
 		: bits <= 16 ? VDEPTH_16BIT : VDEPTH_32BIT;
 
@@ -111,6 +122,10 @@ bool VideoInit(bool)
 		modes.push_back(m);
 	}
 	frameBufferSize = (size_t)(screenHeight + 2) * screenWidth * 4;
+#ifdef BLUE_MACPHOENIX
+	if (frameBufferSize > 0x800000)
+		frameBufferSize = 0x800000;
+#endif
 	frameBuffer = frame_memory(frameBufferSize);
 	if (frameBuffer == NULL)
 		return false;
@@ -129,7 +144,9 @@ void VideoExit(void)
 	shown = false;
 	VideoMonitors.clear();
 	if (frameBuffer != NULL) {
+#ifndef BLUE_MACPHOENIX
 		munmap(frameBuffer, frameBufferSize);
+#endif
 		frameBuffer = NULL;
 	}
 }

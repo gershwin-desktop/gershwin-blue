@@ -164,9 +164,7 @@ static Display *dpy;
 {
   int width = 0, height = 0;
 
-  blueEmu->Lock();
-  blueEmu->Screen(&width, &height);
-  blueEmu->Unlock();
+  BlueGuestSize(&width, &height);
   if (width <= 0)
     {
       NSSize host = [[NSScreen mainScreen] frame].size;

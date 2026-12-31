@@ -1,0 +1,143 @@
+diff -ruN a/executor/core/romlib/include/rsys/process.h b/executor/core/romlib/include/rsys/process.h
+--- a/executor/core/romlib/include/rsys/process.h	2026-12-31 20:48:00.633302454 +0000
++++ b/executor/core/romlib/include/rsys/process.h	2026-12-31 20:52:14.606266468 +0000
+@@ -87,6 +87,23 @@
+     bool current;
+ };
+ extern std::vector<ROMlib_process_entry> ROMlib_process_entries();
++/* The host's view (any process's event call): every process's windows and the
++   floating layers', front to back, each with its process's number (0: a
++   floating layer), the processes, the front one, and bringing one forward. */
++struct ROMlib_host_window
++{
++    uint32_t pid;
++    WindowPeek window;
++};
++extern std::vector<ROMlib_host_window> ROMlib_host_windows();
++struct ROMlib_host_process
++{
++    uint32_t pid;
++    std::string name; /* MacRoman */
++    bool finder, front;
++    uint32_t partition, partitionSize; /* guest addresses */
++};
++extern std::vector<ROMlib_host_process> ROMlib_host_processes();
+ /* The front process's name as of its last event call (any thread); empty
+    before the first application's. */
+ extern std::string ROMlib_front_process_name();
+diff -ruN a/executor/core/romlib/process.cpp b/executor/core/romlib/process.cpp
+--- a/executor/core/romlib/process.cpp	2026-12-31 20:48:00.642166390 +0000
++++ b/executor/core/romlib/process.cpp	2026-12-31 20:52:24.771636736 +0000
+@@ -1478,6 +1478,40 @@
+     return front_name;
+ }
+ 
++std::vector<ROMlib_host_window> Executor::ROMlib_host_windows()
++{
++    std::vector<ROMlib_host_window> out;
++    if(!current_process_info)
++    {
++        for(WindowPeek w = LM(WindowList); w && out.size() < 200; w = WINDOW_NEXT_WINDOW(w))
++            out.push_back({ 0, w });
++        return out;
++    }
++    for(Layer l : layer_sequence())
++        for(WindowPeek w = chain_of(l); w && out.size() < 200; w = WINDOW_NEXT_WINDOW(w))
++            out.push_back({ l.proc ? (uint32_t)l.proc->serial_number.lowLongOfPSN : 0, w });
++    return out;
++}
++
++std::vector<ROMlib_host_process> Executor::ROMlib_host_processes()
++{
++    std::vector<ROMlib_host_process> out;
++    for(process_info_t *p = process_info_list; p; p = p->next)
++    {
++        if(!p->name[0] || p->state == process_info_t::fresh || p->state == process_info_t::dead)
++            continue;
++        ROMlib_host_process e;
++        e.pid = p->serial_number.lowLongOfPSN;
++        e.name.assign((const char *)p->name + 1, p->name[0]);
++        e.finder = p->signature == "MACS"_4 || e.name == "Browser";
++        e.front = p == front_process;
++        e.partition = p->partition ? US_TO_SYN68K(*p->partition) : 0;
++        e.partitionSize = p->partition ? p->partition_size : 0;
++        out.push_back(e);
++    }
++    return out;
++}
++
+ std::vector<ROMlib_process_entry> Executor::ROMlib_process_entries()
+ {
+     std::vector<ROMlib_process_entry> out;
+diff -ruN a/executor/frontends/phoenix/executor_host.cpp b/executor/frontends/phoenix/executor_host.cpp
+--- a/executor/frontends/phoenix/executor_host.cpp	2026-12-31 20:48:00.685926276 +0000
++++ b/executor/frontends/phoenix/executor_host.cpp	2026-12-31 20:52:24.772268699 +0000
+@@ -94,7 +94,8 @@
+     // The first shared folder is "Host", as Basilisk's ExtFS names it: the
+     // bridge's paths (Host:MacPhoenix:<pid>) and the guest tests use it.
+     if(!c.shared_folders.empty())
+-        ROMlib_local_volume_names[c.shared_folders[0]] = "Host";
++        ROMlib_local_volume_names[c.shared_folders[0]]
++            = c.shared_name.empty() ? "Host" : c.shared_name;
+     ROMlib_readonly_images = !c.writable_images;
+     ROMlib_open_transport = c.open_transport;
+     if(!syn68k_select_engine(c.cpu.c_str()))
+diff -ruN a/executor/frontends/phoenix/executor_host.h b/executor/frontends/phoenix/executor_host.h
+--- a/executor/frontends/phoenix/executor_host.h	2026-12-31 20:48:00.685926276 +0000
++++ b/executor/frontends/phoenix/executor_host.h	2026-12-31 20:52:24.772312309 +0000
+@@ -41,6 +41,7 @@
+     // Host folders the guest sees as volumes (besides data_dir, which holds
+     // the System Folder). Never the host root.
+     std::vector<std::string> shared_folders;
++    std::string shared_name; // the first one's volume name; empty: "Host"
+ 
+     bool logtraps = false;
+     int logtraps_nesting = 1; // --logtraps-nesting: log calls nested this deep
+diff -ruN a/executor/frontends/phoenix/phoenix.cpp b/executor/frontends/phoenix/phoenix.cpp
+--- a/executor/frontends/phoenix/phoenix.cpp	2026-12-31 20:48:00.685926276 +0000
++++ b/executor/frontends/phoenix/phoenix.cpp	2026-12-31 20:52:24.772174055 +0000
+@@ -23,6 +23,27 @@
+ std::atomic<int> PhoenixVideoDriver::cursorX{0}, PhoenixVideoDriver::cursorY{0};
+ std::function<void(const PhoenixVideoDriver::Cursor&)> PhoenixVideoDriver::cursorHook;
+ 
++std::function<void(const char *, size_t)> PhoenixVideoDriver::putScrapHook;
++std::function<bool(std::string &)> PhoenixVideoDriver::getScrapHook;
++
++void PhoenixVideoDriver::putScrap(OSType type, LONGINT length, char *p, int)
++{
++    if(putScrapHook && type == "TEXT"_4 && length >= 0)
++        putScrapHook(p, length);
++}
++
++LONGINT PhoenixVideoDriver::getScrap(OSType type, Handle h)
++{
++    std::string text;
++    if(!getScrapHook || type != "TEXT"_4 || !getScrapHook(text))
++        return -1;
++    SetHandleSize(h, text.size());
++    if(LM(MemErr) != noErr)
++        return -1;
++    memcpy(*h, text.data(), text.size());
++    return text.size();
++}
++
+ void PhoenixVideoDriver::cursorChanged()
+ {
+     if(!cursorHook)
+diff -ruN a/executor/frontends/phoenix/phoenix.h b/executor/frontends/phoenix/phoenix.h
+--- a/executor/frontends/phoenix/phoenix.h	2026-12-31 20:48:00.685926276 +0000
++++ b/executor/frontends/phoenix/phoenix.h	2026-12-31 20:52:24.772075323 +0000
+@@ -75,6 +75,13 @@
+     static std::atomic<int> cursorX, cursorY;
+ 
+     bool setMode(int width, int height, int bpp, bool grayscale_p) override;
++
++    // The host's clipboard ('TEXT' in MacRoman), both on the emulator
++    // thread; getScrapHook returns false while the Mac's own is newer.
++    static std::function<void(const char *text, size_t length)> putScrapHook;
++    static std::function<bool(std::string &text)> getScrapHook;
++    void putScrap(Executor::OSType type, Executor::LONGINT length, char *p, int cnt) override;
++    Executor::LONGINT getScrap(Executor::OSType type, Executor::Handle h) override;
+     bool setScale(double scale) override;
+     void setCursor(char *cursor_data, uint16_t cursor_mask[16],
+                    int hotspot_x, int hotspot_y) override;

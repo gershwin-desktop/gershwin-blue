@@ -1,0 +1,35 @@
+#pragma once
+#include <QStringList>
+#include <dirent.h>
+#include <string.h>
+
+/* The names in a folder, in the order the file system gives them. */
+class QDir
+{
+  QByteArray path;
+
+public:
+  enum { Files = 1, Dirs = 2, NoDotAndDotDot = 4, Unsorted = 8 };
+
+  QDir(const QString &s) : path(s.toLocal8Bit()) {}
+  bool exists() const
+  {
+    DIR *d = opendir(path.constData());
+
+    if (d)
+      closedir(d);
+    return d != nullptr;
+  }
+  QStringList entryList(int, int) const
+  {
+    QStringList names;
+    DIR *d = opendir(path.constData());
+
+    while (dirent *e = d ? readdir(d) : nullptr)
+      if (strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0)
+        names.push_back(QString::fromLocal8Bit(e->d_name));
+    if (d)
+      closedir(d);
+    return names;
+  }
+};

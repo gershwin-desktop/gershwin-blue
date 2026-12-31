@@ -125,7 +125,11 @@ static int BackLeft(int barHeight)
 
   blueEmu->Lock();
   const uint32_t *screen = blueEmu->Screen(&width, &height);
+  int d = screen != NULL ? BlueGuestDensity() : 1;
+  int stride = width;
 
+  width /= d;
+  height /= d;
   if (screen && width > 16 && height >= barHeight)
     {
       int run = 0;
@@ -136,7 +140,8 @@ static int BackLeft(int barHeight)
 
           for (int y = 1; y < barHeight - 2 && bare; y++)
             {
-              bare = screen[y * width + x] == screen[y * width + 12];
+              bare = screen[y * d * stride + x * d]
+                == screen[y * d * stride + 12 * d];
             }
           run = bare ? run + 1 : 0;
           if (run == BACK + 16)
@@ -398,9 +403,7 @@ static void Cover(NSWindow *window, BOOL cover)
     }
   int width = 0, height = 0;
 
-  blueEmu->Lock();
-  blueEmu->Screen(&width, &height);
-  blueEmu->Unlock();
+  BlueGuestSize(&width, &height);
 
   /* The Mac's menu bar belongs on screen only while Blue is in front. */
   if (hidden || (![NSApp isActive] && !open && !buttonDown)
