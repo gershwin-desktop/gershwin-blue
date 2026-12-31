@@ -2,7 +2,7 @@
 
 A backend is a directory `Backends/<name>/` whose `GNUmakefile` builds
 `<name>.backend`. The top `GNUmakefile` builds the ones on its `BACKENDS`
-line and copies them into `Blue.app`; only SheepRazor is on it by default.
+line and copies them into `Blue.app`; SheepRazor and MacPhoenixExecutor are on it by default.
 Keep everything about one emulator in its directory, so that the others are
 untouched by it.
 

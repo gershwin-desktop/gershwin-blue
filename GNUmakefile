@@ -2,7 +2,7 @@
 # backend's emulator with its submodule and patches.
 
 # Which backends to build into Blue, each a directory in Backends/.
-BACKENDS ?= SheepRazor
+BACKENDS ?= SheepRazor MacPhoenixExecutor
 
 # sudo drops GNUSTEP_MAKEFILES.
 ifeq ($(GNUSTEP_MAKEFILES),)

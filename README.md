@@ -13,15 +13,17 @@ submodule the first time.
 
 This needs GNUstep Make, AppKit, Xlib, ALSA (`libasound2-dev`), autoconf, `file` and
 a C++ compiler, and `curl` and its development files
-(`libcurl4-openssl-dev`), and zlib (`zlib1g-dev`).
+(`libcurl4-openssl-dev`), and zlib (`zlib1g-dev`). MacPhoenixExecutor also needs
+CMake and `unzip`, and downloads the Skia drawing library at its first build.
 
 ## Backends
 
 What runs the environment is a backend: a bundle of its own inside
 `Blue.app/Resources/Backends`. Which ones are built is set by the `BACKENDS`
-line in `GNUmakefile`, and only SheepRazor is by default. Each name is a
+line in `GNUmakefile`, and SheepRazor and MacPhoenixExecutor are by default;
+SheepRazor is the one Blue starts with. Each name is a
 directory in `Backends/`, with a `GNUmakefile` that builds `<name>.backend`. To
-build both, make that line `BACKENDS ?= SheepRazor BasiliskII`.
+add another, put it on that line: `BACKENDS ?= SheepRazor MacPhoenixExecutor BasiliskII`.
 
 | Backend | Guests | Emulator |
 | --- | --- | --- |
